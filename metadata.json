@@ -1,0 +1,6 @@
+{
+  "name": "GO GREEN – التدريب وتنمية المهارات الخضراء",
+  "description": "منصة متخصصة في التدريب وتنمية المهارات الخضراء ونشر الوعي البيئي في صنعاء، اليمن.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
