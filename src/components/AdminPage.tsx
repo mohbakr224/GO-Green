@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { ChangeEvent, FormEvent, useCallback, useEffect, useState } from 'react';
 import { Language } from '../data/content';
 import {
   AdminContactItem,
@@ -12,11 +12,7 @@ import {
   createAdminProgram,
   deleteAdminInquiry,
   deleteAdminProgram,
-  fetchAdminFields,
-  fetchAdminInbox,
-  fetchAdminOverview,
-  fetchAdminPrograms,
-  fetchAdminSiteContent,
+  fetchAdminBootstrap,
   InquiryStatus,
   loginAdmin,
   logoutAdmin,
@@ -41,14 +37,14 @@ type AdminTab = 'overview' | 'inbox' | 'programs' | 'fields' | 'content';
 
 const ADMIN_COPY = {
   ar: {
-    badge: 'لوحة التحكم (Django DB)',
+    badge: 'لوحة التحكم',
     backToSite: 'العودة للموقع',
     signOut: 'تسجيل الخروج',
     langSwitch: 'EN',
     auth: {
       loginTitle: 'تسجيل دخول الإدارة',
       loginSubtitle:
-        'سجّل الدخول ببيانات مشرف Django للتحكم المباشر في قاعدة البيانات (الرسائل، التسجيلات، البرامج، والمحتوى).',
+        'سجّل الدخول ببيانات المشرف للتحكم المباشر في الرسائل، البرامج، والمحتوى.',
       usernameLabel: 'اسم المستخدم',
       passwordLabel: 'كلمة المرور',
       loginBtn: 'دخول للوحة التحكم',
@@ -68,11 +64,11 @@ const ADMIN_COPY = {
       contactsCount: 'رسائل التواصل',
       registrationsCount: 'تسجيلات البرامج',
       newItemsSub: 'جديدة بانتظار المتابعة',
-      backendCardTitle: 'متصل مباشرة بقاعدة بيانات Django',
+      backendCardTitle: 'متصل مباشرة بقاعدة البيانات',
       backendCardBody:
-        'جميع التغييرات والرسائل والتسجيلات تُقرأ وتُحفظ مباشرة في خادم GO GREEN على Render.',
+        'جميع التغييرات والرسائل والتسجيلات تُقرأ وتُحفظ مباشرة في قاعدة بيانات الموقع.',
       signedInAs: 'المشرف الحالي:',
-      openDjangoAdmin: 'فتح Django Admin',
+      openSystemAdmin: 'لوحة النظام المتقدمة',
       openApiDocs: 'توثيق API',
       refreshData: 'تحديث البيانات',
     },
@@ -82,13 +78,21 @@ const ADMIN_COPY = {
       searchPlaceholder: 'ابحث بالاسم أو البريد أو الهاتف أو الرسالة...',
       emptyContacts: 'لا توجد رسائل تواصل في قاعدة البيانات.',
       emptyRegistrations: 'لا توجد طلبات تسجيل برامج في قاعدة البيانات.',
+      emptyFiltered: 'لا توجد سجلات مطابقة للفلتر أو البحث الحالي.',
+      resetFilters: 'عرض الكل',
+      filterAll: 'الكل',
       statusNew: 'جديد',
       statusContacted: 'تم التواصل',
       statusDone: 'مكتمل',
       delete: 'حذف',
       programLabel: 'البرنامج',
       notesLabel: 'ملاحظات',
+      confirmDeleteTitle: 'تأكيد حذف السجل',
       confirmDelete: 'هل تريد حذف هذا السجل نهائياً من قاعدة البيانات؟',
+      confirmDeleteBtn: 'نعم، احذف نهائياً',
+      cancelDeleteBtn: 'إلغاء',
+      deletingBtn: 'جارٍ الحذف...',
+      deletedMsg: 'تم حذف السجل بنجاح.',
       cols: {
         id: 'رقم',
         name: 'الاسم',
@@ -103,7 +107,7 @@ const ADMIN_COPY = {
       },
     },
     programs: {
-      addTitle: 'إضافة برنامج تدريبي جديد إلى Django',
+      addTitle: 'إضافة برنامج تدريبي جديد',
       editTitle: 'تعديل البرنامج التدريبي',
       fieldLabel: 'المجال التدريبي',
       titleAr: 'عنوان البرنامج (عربي)',
@@ -122,18 +126,30 @@ const ADMIN_COPY = {
       locationAr: 'المكان (عربي)',
       locationEn: 'المكان (إنجليزي)',
       price: 'الرسوم (اختياري)',
+      imageLabel: 'صورة البرنامج (اختياري)',
+      imageHint: 'JPG أو PNG أو WebP أو GIF (بحد أقصى 5 ميجابايت)',
+      chooseImage: 'اختيار صورة',
+      changeImage: 'تغيير الصورة',
+      removeImage: 'إزالة الصورة',
+      imageTooLarge: 'حجم الصورة يجب ألا يتجاوز 5 ميجابايت.',
+      invalidImageType: 'يرجى اختيار صورة بصيغة JPG أو PNG أو WebP أو GIF.',
       openReg: 'التسجيل مفتوح',
       published: 'منشور على الموقع',
       saveBtn: 'حفظ في قاعدة البيانات',
       cancelEdit: 'إلغاء التعديل',
       listTitle: 'البرامج في قاعدة البيانات',
-      emptyList: 'لا توجد برامج مسجلة في Django حالياً. أضف أول برنامج من النموذج أعلاه.',
+      emptyList: 'لا توجد برامج مسجلة حالياً. أضف أول برنامج من النموذج أعلاه.',
       edit: 'تعديل',
       delete: 'حذف',
-      confirmDelete: 'هل تريد حذف هذا البرنامج نهائياً من Django؟',
+      confirmDeleteTitle: 'تأكيد حذف البرنامج',
+      confirmDelete: 'هل تريد حذف هذا البرنامج نهائياً؟',
+      confirmDeleteBtn: 'نعم، احذف البرنامج',
+      cancelDeleteBtn: 'إلغاء',
+      deletingBtn: 'جارٍ الحذف...',
+      deletedMsg: 'تم حذف البرنامج بنجاح.',
     },
     fields: {
-      addOrEditTitle: 'إضافة أو تعديل مجال تدريبي في Django',
+      addOrEditTitle: 'إضافة أو تعديل مجال تدريبي',
       editModeNote: 'تعديل المجال:',
       cancelEdit: 'إلغاء التعديل',
       slugLabel: 'المعرّف (Slug)',
@@ -143,12 +159,12 @@ const ADMIN_COPY = {
       summaryEn: 'الملخص (إنجليزي)',
       orderLabel: 'الترتيب',
       published: 'منشور',
-      saveBtn: 'حفظ المجال في Django',
+      saveBtn: 'حفظ المجال',
       listTitle: 'المجالات التدريبية المسجلة',
       edit: 'تعديل',
     },
     content: {
-      settingsTitle: 'إعدادات التواصل والروابط (SiteSettings)',
+      settingsTitle: 'إعدادات التواصل والروابط',
       whatsapp: 'واتساب / الهاتف',
       email: 'البريد الإلكتروني',
       addressAr: 'العنوان (عربي)',
@@ -158,8 +174,8 @@ const ADMIN_COPY = {
       linkedin: 'LinkedIn',
       instagram: 'Instagram',
       facebook: 'Facebook',
-      saveSettings: 'حفظ الإعدادات في Django',
-      sectionsTitle: 'نصوص الأقسام الرئيسية (Sections)',
+      saveSettings: 'حفظ الإعدادات',
+      sectionsTitle: 'نصوص الأقسام الرئيسية',
       sectionLabels: {
         hero: 'القسم الرئيسي (Hero)',
         about: 'من نحن (About)',
@@ -172,22 +188,22 @@ const ADMIN_COPY = {
       bodyEn: 'النص (إنجليزي)',
       published: 'منشور',
       saveSection: 'حفظ القسم',
-      savedMsg: 'تم حفظ التغييرات في قاعدة بيانات Django بنجاح.',
+      savedMsg: 'تم حفظ التغييرات بنجاح.',
     },
   },
   en: {
-    badge: 'Admin Console (Django DB)',
+    badge: 'Admin Console',
     backToSite: 'Back to Website',
     signOut: 'Sign Out',
     langSwitch: 'عربي',
     auth: {
       loginTitle: 'Admin Sign In',
       loginSubtitle:
-        'Sign in with your Django Admin username and password to manage contacts, registrations, programs, fields, and site copy directly.',
+        'Sign in with your administrator username and password to manage messages, programs, fields, and site content directly.',
       usernameLabel: 'Username',
       passwordLabel: 'Password',
       loginBtn: 'Sign In',
-      signingIn: 'Authenticating with Django...',
+      signingIn: 'Verifying credentials...',
     },
     tabs: {
       overview: 'Overview',
@@ -203,11 +219,11 @@ const ADMIN_COPY = {
       contactsCount: 'Contact Messages',
       registrationsCount: 'Registrations',
       newItemsSub: 'new awaiting follow-up',
-      backendCardTitle: 'Connected Live to Django Database',
+      backendCardTitle: 'Connected Live to Database',
       backendCardBody:
-        'All inquiries, registrations, programs, fields, and site content read from and write directly to your GO GREEN Render PostgreSQL backend.',
+        'All inquiries, registrations, programs, fields, and site content read from and write directly to the live database.',
       signedInAs: 'Signed in as:',
-      openDjangoAdmin: 'Open Django Admin',
+      openSystemAdmin: 'Advanced Admin',
       openApiDocs: 'API Docs',
       refreshData: 'Refresh Data',
     },
@@ -215,15 +231,23 @@ const ADMIN_COPY = {
       contactsTab: 'Contact Messages',
       registrationsTab: 'Program Registrations',
       searchPlaceholder: 'Search by name, email, phone, or message...',
-      emptyContacts: 'No contact messages found in the Django database.',
-      emptyRegistrations: 'No program registrations found in the Django database.',
+      emptyContacts: 'No contact messages found in the database.',
+      emptyRegistrations: 'No program registrations found in the database.',
+      emptyFiltered: 'No records match the current status filter or search.',
+      resetFilters: 'Show All',
+      filterAll: 'All',
       statusNew: 'New',
       statusContacted: 'Contacted',
       statusDone: 'Done',
       delete: 'Delete',
       programLabel: 'Program',
       notesLabel: 'Notes',
-      confirmDelete: 'Delete this record permanently from Django?',
+      confirmDeleteTitle: 'Confirm Deletion',
+      confirmDelete: 'Delete this record permanently?',
+      confirmDeleteBtn: 'Delete Permanently',
+      cancelDeleteBtn: 'Cancel',
+      deletingBtn: 'Deleting...',
+      deletedMsg: 'Record deleted successfully.',
       cols: {
         id: 'ID',
         name: 'Name',
@@ -238,7 +262,7 @@ const ADMIN_COPY = {
       },
     },
     programs: {
-      addTitle: 'Add Training Program to Django',
+      addTitle: 'Add Training Program',
       editTitle: 'Edit Training Program',
       fieldLabel: 'Training Field',
       titleAr: 'Program Title (Arabic)',
@@ -257,18 +281,30 @@ const ADMIN_COPY = {
       locationAr: 'Location (Arabic)',
       locationEn: 'Location (English)',
       price: 'Price (Optional)',
+      imageLabel: 'Program Image (Optional)',
+      imageHint: 'JPG, PNG, WebP, or GIF (max 5 MB)',
+      chooseImage: 'Choose Image',
+      changeImage: 'Change Image',
+      removeImage: 'Remove Image',
+      imageTooLarge: 'Image file size must be 5 MB or less.',
+      invalidImageType: 'Please select a JPG, PNG, WebP, or GIF image.',
       openReg: 'Registration Open',
       published: 'Published',
-      saveBtn: 'Save to Django DB',
+      saveBtn: 'Save Program',
       cancelEdit: 'Cancel Edit',
-      listTitle: 'Programs in Django',
-      emptyList: 'No programs in Django yet. Use the form above to publish one.',
+      listTitle: 'Training Programs',
+      emptyList: 'No programs yet. Use the form above to publish one.',
       edit: 'Edit',
       delete: 'Delete',
-      confirmDelete: 'Delete this program permanently from Django?',
+      confirmDeleteTitle: 'Confirm Program Deletion',
+      confirmDelete: 'Delete this program permanently?',
+      confirmDeleteBtn: 'Delete Program',
+      cancelDeleteBtn: 'Cancel',
+      deletingBtn: 'Deleting...',
+      deletedMsg: 'Program deleted successfully.',
     },
     fields: {
-      addOrEditTitle: 'Add or Update Training Field in Django',
+      addOrEditTitle: 'Add or Update Training Field',
       editModeNote: 'Editing field:',
       cancelEdit: 'Cancel Edit',
       slugLabel: 'Slug',
@@ -278,12 +314,12 @@ const ADMIN_COPY = {
       summaryEn: 'Summary (English)',
       orderLabel: 'Order',
       published: 'Published',
-      saveBtn: 'Save Field to Django',
-      listTitle: 'Django Training Fields',
+      saveBtn: 'Save Field',
+      listTitle: 'Training Fields',
       edit: 'Edit',
     },
     content: {
-      settingsTitle: 'Site Settings (SiteSettings)',
+      settingsTitle: 'Site Settings & Links',
       whatsapp: 'WhatsApp / Phone',
       email: 'Email Address',
       addressAr: 'Address (Arabic)',
@@ -293,7 +329,7 @@ const ADMIN_COPY = {
       linkedin: 'LinkedIn',
       instagram: 'Instagram',
       facebook: 'Facebook',
-      saveSettings: 'Save Settings to Django',
+      saveSettings: 'Save Settings',
       sectionsTitle: 'Main Page Sections',
       sectionLabels: {
         hero: 'Hero Section',
@@ -307,7 +343,7 @@ const ADMIN_COPY = {
       bodyEn: 'Body (English)',
       published: 'Published',
       saveSection: 'Save Section',
-      savedMsg: 'Saved directly to the Django database.',
+      savedMsg: 'Changes saved successfully.',
     },
   },
 } as const;
@@ -373,6 +409,7 @@ export function AdminPage({
   const [contacts, setContacts] = useState<AdminContactItem[]>([]);
   const [registrations, setRegistrations] = useState<AdminRegistrationItem[]>([]);
   const [inboxMode, setInboxMode] = useState<'contacts' | 'registrations'>('contacts');
+  const [inboxStatusFilter, setInboxStatusFilter] = useState<'all' | InquiryStatus>('all');
   const [inboxSearch, setInboxSearch] = useState('');
 
   const [fields, setFields] = useState<AdminFieldItem[]>([]);
@@ -383,9 +420,19 @@ export function AdminPage({
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{
+    type: 'contact' | 'registration' | 'program';
+    id: number;
+    label: string;
+  } | null>(null);
+  const [deletingItem, setDeletingItem] = useState(false);
 
   // Program Form
   const [editingProgramId, setEditingProgramId] = useState<number | null>(null);
+  const [programImageDataUrl, setProgramImageDataUrl] = useState<string | null>(null);
+  const [programImageFilename, setProgramImageFilename] = useState<string>('');
+  const [programExistingImageUrl, setProgramExistingImageUrl] = useState<string>('');
+  const [programClearImage, setProgramClearImage] = useState<boolean>(false);
   const [progForm, setProgForm] = useState({
     field_id: '',
     title_ar: '',
@@ -422,27 +469,21 @@ export function AdminPage({
     setLoadingData(true);
     setErrorMsg(null);
     try {
-      const [ov, inbox, fList, pList, siteContent] = await Promise.all([
-        fetchAdminOverview(adminToken, lang),
-        fetchAdminInbox(adminToken),
-        fetchAdminFields(adminToken),
-        fetchAdminPrograms(adminToken),
-        fetchAdminSiteContent(adminToken),
-      ]);
-      setOverview(ov);
-      setContacts(inbox.contacts);
-      setRegistrations(inbox.registrations);
-      setFields(fList);
-      setPrograms(pList);
-      setSiteSettings(siteContent.settings);
-      setSections(siteContent.sections);
+      const data = await fetchAdminBootstrap(adminToken, lang);
+      setOverview(data.overview);
+      setContacts(data.contacts);
+      setRegistrations(data.registrations);
+      setFields(data.fields);
+      setPrograms(data.programs);
+      setSiteSettings(data.settings);
+      setSections(data.sections);
 
       setProgForm((prev) => ({
         ...prev,
-        field_id: prev.field_id || (fList[0] ? String(fList[0].id) : ''),
+        field_id: prev.field_id || (data.fields[0] ? String(data.fields[0].id) : ''),
       }));
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to load Django data';
+      const msg = err instanceof Error ? err.message : 'Failed to load dashboard data';
       if (msg.toLowerCase().includes('authentication') || msg.toLowerCase().includes('expired')) {
         onSetAdminToken(null);
       } else {
@@ -464,7 +505,7 @@ export function AdminPage({
     setAuthError(null);
     setAuthSubmitting(true);
     try {
-      const res = await loginAdmin(username, password);
+      const res = await loginAdmin(username, password, lang);
       onSetAdminToken(res.token);
       setPassword('');
     } catch (err) {
@@ -501,19 +542,61 @@ export function AdminPage({
     }
   };
 
-  const handleDeleteInquiry = async (kind: 'contact' | 'registration', id: number) => {
-    if (!adminToken || !window.confirm(copy.inbox.confirmDelete)) return;
+  useEffect(() => {
+    if (!pendingDelete || deletingItem) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPendingDelete(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pendingDelete, deletingItem]);
+
+  const requestDeleteInquiry = (
+    kind: 'contact' | 'registration',
+    id: number,
+    label: string
+  ) => {
+    if (!adminToken) return;
+    setPendingDelete({ type: kind, id, label });
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!adminToken || !pendingDelete || deletingItem) return;
+    setDeletingItem(true);
     setErrorMsg(null);
+    setFeedbackMsg(null);
     try {
-      await deleteAdminInquiry(adminToken, kind, id);
-      await loadDashboardData();
+      if (pendingDelete.type === 'program') {
+        await deleteAdminProgram(adminToken, pendingDelete.id);
+        if (editingProgramId === pendingDelete.id) {
+          resetProgramForm();
+        }
+        await loadDashboardData();
+        onContentUpdated();
+        setFeedbackMsg(copy.programs.deletedMsg);
+      } else {
+        await deleteAdminInquiry(adminToken, pendingDelete.type, pendingDelete.id);
+        await loadDashboardData();
+        setFeedbackMsg(copy.inbox.deletedMsg);
+      }
+      setPendingDelete(null);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to delete inquiry');
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to delete record');
+      setPendingDelete(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } finally {
+      setDeletingItem(false);
     }
   };
 
   const resetProgramForm = () => {
     setEditingProgramId(null);
+    setProgramImageDataUrl(null);
+    setProgramImageFilename('');
+    setProgramExistingImageUrl('');
+    setProgramClearImage(false);
     setProgForm({
       field_id: fields[0] ? String(fields[0].id) : '',
       title_ar: '',
@@ -534,6 +617,33 @@ export function AdminPage({
     });
   };
 
+  const handleProgramImageChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowedTypes.includes(file.type)) {
+      setErrorMsg(copy.programs.invalidImageType);
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorMsg(copy.programs.imageTooLarge);
+      return;
+    }
+
+    setErrorMsg(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setProgramImageDataUrl(reader.result);
+        setProgramImageFilename(file.name);
+        setProgramClearImage(false);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleSaveProgram = async (e: FormEvent) => {
     e.preventDefault();
     if (!adminToken) return;
@@ -541,10 +651,16 @@ export function AdminPage({
     setErrorMsg(null);
     setFeedbackMsg(null);
     try {
+      const payload = {
+        ...progForm,
+        image_data_url: programImageDataUrl,
+        image_filename: programImageFilename,
+        clear_image: programClearImage,
+      };
       if (editingProgramId) {
-        await updateAdminProgram(adminToken, editingProgramId, progForm);
+        await updateAdminProgram(adminToken, editingProgramId, payload);
       } else {
-        await createAdminProgram(adminToken, progForm);
+        await createAdminProgram(adminToken, payload);
       }
       resetProgramForm();
       await loadDashboardData();
@@ -557,16 +673,9 @@ export function AdminPage({
     }
   };
 
-  const handleDeleteProgram = async (id: number) => {
-    if (!adminToken || !window.confirm(copy.programs.confirmDelete)) return;
-    setErrorMsg(null);
-    try {
-      await deleteAdminProgram(adminToken, id);
-      await loadDashboardData();
-      onContentUpdated();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to delete program');
-    }
+  const requestDeleteProgram = (id: number, label: string) => {
+    if (!adminToken) return;
+    setPendingDelete({ type: 'program', id, label });
   };
 
   const resetFieldForm = () => {
@@ -749,7 +858,7 @@ export function AdminPage({
   // AUTHENTICATED ADMIN DASHBOARD
   // ==========================================================
   const query = inboxSearch.trim().toLowerCase();
-  const filteredContacts = contacts.filter(
+  const searchedContacts = contacts.filter(
     (c) =>
       !query ||
       c.name.toLowerCase().includes(query) ||
@@ -757,14 +866,29 @@ export function AdminPage({
       c.phone.toLowerCase().includes(query) ||
       c.message.toLowerCase().includes(query)
   );
-  const filteredRegistrations = registrations.filter(
+  const searchedRegistrations = registrations.filter(
     (r) =>
       !query ||
       r.name.toLowerCase().includes(query) ||
       r.email.toLowerCase().includes(query) ||
       r.phone.toLowerCase().includes(query) ||
-      r.program_title.toLowerCase().includes(query)
+      r.program_title.toLowerCase().includes(query) ||
+      r.notes.toLowerCase().includes(query)
   );
+  const filteredContacts = searchedContacts.filter(
+    (c) => inboxStatusFilter === 'all' || c.status === inboxStatusFilter
+  );
+  const filteredRegistrations = searchedRegistrations.filter(
+    (r) => inboxStatusFilter === 'all' || r.status === inboxStatusFilter
+  );
+  const activeSearchedList = inboxMode === 'contacts' ? searchedContacts : searchedRegistrations;
+  const statusCounts = {
+    all: activeSearchedList.length,
+    new: activeSearchedList.filter((item) => item.status === 'new').length,
+    contacted: activeSearchedList.filter((item) => item.status === 'contacted').length,
+    done: activeSearchedList.filter((item) => item.status === 'done').length,
+  };
+  const hasActiveFilter = inboxStatusFilter !== 'all' || Boolean(query);
 
   const fieldTitleById = new Map(
     fields.map((f) => [String(f.id), lang === 'ar' ? f.title_ar : f.title_en])
@@ -947,7 +1071,7 @@ export function AdminPage({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 px-4 min-h-[42px] rounded-lg bg-primary-container hover:bg-primary text-on-primary text-xs font-label-lg"
                 >
-                  <span>{copy.overview.openDjangoAdmin}</span>
+                  <span>{copy.overview.openSystemAdmin}</span>
                   <span className="material-symbols-outlined text-[16px]">open_in_new</span>
                 </a>
                 <a
@@ -1002,10 +1126,62 @@ export function AdminPage({
               />
             </div>
 
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  { id: 'all', label: copy.inbox.filterAll, count: statusCounts.all },
+                  { id: 'new', label: copy.inbox.statusNew, count: statusCounts.new },
+                  { id: 'contacted', label: copy.inbox.statusContacted, count: statusCounts.contacted },
+                  { id: 'done', label: copy.inbox.statusDone, count: statusCounts.done },
+                ] as const
+              ).map((opt) => {
+                const active = inboxStatusFilter === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setInboxStatusFilter(opt.id)}
+                    className={`inline-flex items-center gap-2 px-3.5 min-h-[38px] rounded-lg text-xs font-label-lg transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-secondary text-on-secondary font-bold'
+                        : 'bg-surface-container-lowest border border-outline-variant/40 text-on-surface-variant hover:bg-surface-container'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[11px] tabular-nums ${
+                        active
+                          ? 'bg-white/20 text-on-secondary'
+                          : 'bg-surface-container text-on-surface-variant'
+                      }`}
+                    >
+                      {opt.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
             {inboxMode === 'contacts' ? (
               filteredContacts.length === 0 ? (
-                <div className="bg-surface-container-lowest rounded-2xl p-8 text-center text-body-sm text-on-surface-variant border border-outline-variant/30">
-                  {copy.inbox.emptyContacts}
+                <div className="bg-surface-container-lowest rounded-2xl p-8 text-center text-body-sm text-on-surface-variant border border-outline-variant/30 space-y-3">
+                  <p>
+                    {contacts.length > 0 && hasActiveFilter
+                      ? copy.inbox.emptyFiltered
+                      : copy.inbox.emptyContacts}
+                  </p>
+                  {contacts.length > 0 && hasActiveFilter && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInboxStatusFilter('all');
+                        setInboxSearch('');
+                      }}
+                      className="px-4 min-h-[38px] rounded-lg border border-outline-variant/50 hover:bg-surface-container text-xs font-label-lg text-primary cursor-pointer"
+                    >
+                      {copy.inbox.resetFilters}
+                    </button>
+                  )}
                 </div>
               ) : (
                 <>
@@ -1111,7 +1287,7 @@ export function AdminPage({
                                 <td className="px-3.5 py-3.5 text-center whitespace-nowrap">
                                   <button
                                     type="button"
-                                    onClick={() => handleDeleteInquiry('contact', item.id)}
+                                    onClick={() => requestDeleteInquiry('contact', item.id, item.name)}
                                     className="px-3 min-h-[36px] rounded-lg bg-error-container text-on-error-container text-xs font-label-md cursor-pointer hover:opacity-90"
                                   >
                                     {copy.inbox.delete}
@@ -1156,7 +1332,7 @@ export function AdminPage({
                               </select>
                               <button
                                 type="button"
-                                onClick={() => handleDeleteInquiry('contact', item.id)}
+                                onClick={() => requestDeleteInquiry('contact', item.id, item.name)}
                                 className="px-3 min-h-[36px] rounded-lg bg-error-container text-on-error-container text-xs font-label-md cursor-pointer"
                               >
                                 {copy.inbox.delete}
@@ -1229,8 +1405,24 @@ export function AdminPage({
                 </>
               )
             ) : filteredRegistrations.length === 0 ? (
-              <div className="bg-surface-container-lowest rounded-2xl p-8 text-center text-body-sm text-on-surface-variant border border-outline-variant/30">
-                {copy.inbox.emptyRegistrations}
+              <div className="bg-surface-container-lowest rounded-2xl p-8 text-center text-body-sm text-on-surface-variant border border-outline-variant/30 space-y-3">
+                <p>
+                  {registrations.length > 0 && hasActiveFilter
+                    ? copy.inbox.emptyFiltered
+                    : copy.inbox.emptyRegistrations}
+                </p>
+                {registrations.length > 0 && hasActiveFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInboxStatusFilter('all');
+                      setInboxSearch('');
+                    }}
+                    className="px-4 min-h-[38px] rounded-lg border border-outline-variant/50 hover:bg-surface-container text-xs font-label-lg text-primary cursor-pointer"
+                  >
+                    {copy.inbox.resetFilters}
+                  </button>
+                )}
               </div>
             ) : (
               <>
@@ -1324,7 +1516,9 @@ export function AdminPage({
                             <td className="px-3.5 py-3.5 text-center whitespace-nowrap">
                               <button
                                 type="button"
-                                onClick={() => handleDeleteInquiry('registration', item.id)}
+                                onClick={() =>
+                                  requestDeleteInquiry('registration', item.id, item.name)
+                                }
                                 className="px-3 min-h-[36px] rounded-lg bg-error-container text-on-error-container text-xs font-label-md cursor-pointer hover:opacity-90"
                               >
                                 {copy.inbox.delete}
@@ -1366,7 +1560,7 @@ export function AdminPage({
                           </select>
                           <button
                             type="button"
-                            onClick={() => handleDeleteInquiry('registration', item.id)}
+                            onClick={() => requestDeleteInquiry('registration', item.id, item.name)}
                             className="px-3 min-h-[36px] rounded-lg bg-error-container text-on-error-container text-xs font-label-md cursor-pointer"
                           >
                             {copy.inbox.delete}
@@ -1639,6 +1833,67 @@ export function AdminPage({
                     className="w-full p-3 rounded-lg bg-surface-container-low border border-outline-variant/50 text-sm"
                   />
                 </div>
+
+                {/* Program Image Upload & Preview */}
+                <div className="md:col-span-2 lg:col-span-3">
+                  <label className="block text-xs font-label-lg mb-1.5">
+                    {copy.programs.imageLabel}
+                  </label>
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl bg-surface-container-low border border-dashed border-outline-variant/60">
+                    {(programImageDataUrl || (programExistingImageUrl && !programClearImage)) && (
+                      <div className="w-36 h-24 rounded-lg overflow-hidden border border-outline-variant/40 bg-surface-container flex items-center justify-center p-1 shrink-0">
+                        <img
+                          src={programImageDataUrl || programExistingImageUrl}
+                          alt={progForm.title_ar || progForm.title_en || 'Program preview'}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                    )}
+
+                    <div className="flex-1 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <label className="inline-flex items-center gap-2 px-4 min-h-[40px] rounded-lg bg-surface-container-lowest border border-outline-variant/50 hover:border-secondary text-xs font-label-lg text-primary cursor-pointer transition-colors">
+                          <span className="material-symbols-outlined text-[18px] text-secondary">
+                            upload
+                          </span>
+                          <span>
+                            {programImageDataUrl || (programExistingImageUrl && !programClearImage)
+                              ? copy.programs.changeImage
+                              : copy.programs.chooseImage}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,image/gif"
+                            onChange={handleProgramImageChange}
+                            className="sr-only"
+                          />
+                        </label>
+
+                        {(programImageDataUrl ||
+                          (programExistingImageUrl && !programClearImage)) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setProgramImageDataUrl(null);
+                              setProgramImageFilename('');
+                              if (programExistingImageUrl) {
+                                setProgramClearImage(true);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3.5 min-h-[40px] rounded-lg bg-error-container text-on-error-container text-xs font-label-md cursor-pointer hover:opacity-90"
+                          >
+                            <span className="material-symbols-outlined text-[16px]">delete</span>
+                            <span>{copy.programs.removeImage}</span>
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-on-surface-variant">
+                        {programImageFilename ? programImageFilename : copy.programs.imageHint}
+                      </p>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
@@ -1693,7 +1948,17 @@ export function AdminPage({
                       key={prog.id}
                       className="bg-surface-container-lowest rounded-2xl p-5 border border-outline-variant/30 custom-shadow flex flex-col justify-between gap-3"
                     >
-                      <div className="space-y-1.5">
+                      <div className="space-y-2.5">
+                        {prog.image_url && (
+                          <div className="h-44 w-full rounded-xl overflow-hidden bg-surface-container border border-outline-variant/25 flex items-center justify-center p-1.5">
+                            <img
+                              src={prog.image_url}
+                              alt={lang === 'ar' ? prog.title_ar : prog.title_en}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-contain"
+                            />
+                          </div>
+                        )}
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-headline-sm font-bold text-primary">
                             {lang === 'ar' ? prog.title_ar : prog.title_en}
@@ -1716,6 +1981,10 @@ export function AdminPage({
                           type="button"
                           onClick={() => {
                             setEditingProgramId(prog.id);
+                            setProgramImageDataUrl(null);
+                            setProgramImageFilename('');
+                            setProgramExistingImageUrl(prog.image_url || '');
+                            setProgramClearImage(false);
                             setProgForm({
                               field_id: prog.field_id,
                               title_ar: prog.title_ar,
@@ -1734,6 +2003,7 @@ export function AdminPage({
                               registration_open: prog.registration_open,
                               is_published: prog.is_published,
                             });
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
                           }}
                           className="px-3 min-h-[36px] rounded-lg border border-outline-variant/50 hover:bg-surface-container text-xs font-label-md cursor-pointer"
                         >
@@ -1741,7 +2011,12 @@ export function AdminPage({
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDeleteProgram(prog.id)}
+                          onClick={() =>
+                            requestDeleteProgram(
+                              prog.id,
+                              lang === 'ar' ? prog.title_ar : prog.title_en
+                            )
+                          }
                           className="px-3 min-h-[36px] rounded-lg bg-error-container text-on-error-container text-xs font-label-md cursor-pointer"
                         >
                           {copy.programs.delete}
@@ -2099,6 +2374,71 @@ export function AdminPage({
           </div>
         )}
       </main>
+
+      {pendingDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-delete-confirm-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]"
+          onClick={() => {
+            if (!deletingItem) setPendingDelete(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md bg-surface-container-lowest rounded-2xl p-6 border border-outline-variant/40 custom-shadow space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-2">
+              <h3
+                id="admin-delete-confirm-title"
+                className="text-headline-sm font-headline-sm font-bold text-primary"
+              >
+                {pendingDelete.type === 'program'
+                  ? copy.programs.confirmDeleteTitle
+                  : copy.inbox.confirmDeleteTitle}
+              </h3>
+              <p className="text-body-sm text-on-surface-variant leading-relaxed">
+                {pendingDelete.type === 'program'
+                  ? copy.programs.confirmDelete
+                  : copy.inbox.confirmDelete}
+              </p>
+              {pendingDelete.label && (
+                <div className="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/30 text-xs font-bold text-on-surface break-words">
+                  #{pendingDelete.id} — {pendingDelete.label}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={deletingItem}
+                onClick={() => setPendingDelete(null)}
+                className="px-4 min-h-[42px] rounded-xl border border-outline-variant/50 hover:bg-surface-container text-xs font-label-lg cursor-pointer disabled:opacity-60"
+              >
+                {pendingDelete.type === 'program'
+                  ? copy.programs.cancelDeleteBtn
+                  : copy.inbox.cancelDeleteBtn}
+              </button>
+              <button
+                type="button"
+                disabled={deletingItem}
+                onClick={handleConfirmDelete}
+                className="px-4 min-h-[42px] rounded-xl bg-error text-on-error hover:opacity-95 text-xs font-label-lg cursor-pointer disabled:opacity-60"
+              >
+                {deletingItem
+                  ? pendingDelete.type === 'program'
+                    ? copy.programs.deletingBtn
+                    : copy.inbox.deletingBtn
+                  : pendingDelete.type === 'program'
+                    ? copy.programs.confirmDeleteBtn
+                    : copy.inbox.confirmDeleteBtn}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

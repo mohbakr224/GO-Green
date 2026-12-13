@@ -3,7 +3,7 @@ export type Language = 'ar' | 'en';
 export const STITCH_LOGO_URL = '/assets/aistudio/Go_Green0-01_28e342cb.png';
 
 export const HERO_IMAGE_URL =
-  '/src/assets/images/hero_yemen_green_training_1797148539910.jpg';
+  '/src/assets/images/hero_yemen_green_clean_1797156119252.jpg';
 
 export const SOCIAL_LINKS = {
   linkedin: 'https://www.linkedin.com/company/go-green-p/',
@@ -356,11 +356,17 @@ export const UI_COPY = {
       messageLabel: 'ملاحظات أو استفسارات إضافية *',
       messagePlaceholder: 'أخبرنا عن اهتماماتك التدريبية أو أي استفسار آخر...',
       submitBtn: 'إرسال الطلب الآن',
+      submitRegistrationBtn: 'تأكيد التسجيل في البرنامج',
       submittingBtn: 'جارٍ الإرسال...',
       privacyNote: 'نضمن سرية بياناتك التامة ولا نقوم بمشاركتها مع أي أطراف أخرى.',
+      noOpenProgramsNotice:
+        'لا توجد برامج تدريبية مفتوحة للتسجيل المباشر حالياً. يمكنك اختيار «استفسار عام / طلب تدريب» وتحديد المجال الذي يهمك، وسيتواصل معك فريقنا فور فتح الدورات القادمة.',
       successTitle: 'تم استلام طلبك بنجاح!',
       successBody:
         'شكراً لتواصلك مع منصة GO GREEN. تم حفظ طلبك في النظام وسيتواصل معك فريق التدريب خلال 24 ساعة لتزويدك بالتفاصيل والمواعيد.',
+      programSuccessTitle: 'تم تسجيلك في البرنامج بنجاح!',
+      programSuccessBody:
+        'تم حفظ طلب تسجيلك في البرنامج التدريبي ضمن تسجيلات البرامج، وسيتواصل معك منسق التدريب قريباً لتأكيد المقعد والمواعيد.',
       submitAnother: 'إرسال طلب آخر',
       validationError: 'يرجى تعبئة جميع الحقول المطلوبة وإدخال بريد إلكتروني ورقم هاتف صحيحين.',
     },
@@ -496,11 +502,17 @@ export const UI_COPY = {
       messageLabel: 'Notes or Additional Questions *',
       messagePlaceholder: 'Tell us about your learning goals or any specific questions...',
       submitBtn: 'Submit Request',
+      submitRegistrationBtn: 'Confirm Program Registration',
       submittingBtn: 'Submitting...',
       privacyNote: 'Your information is kept strictly confidential and is never shared with third parties.',
+      noOpenProgramsNotice:
+        'No scheduled programs are currently open for direct enrollment. Switch to "General Inquiry / Consultation" and select your preferred field so our team can notify you as soon as upcoming cohorts open.',
       successTitle: 'Request Received Successfully!',
       successBody:
         'Thank you for reaching out to GO GREEN. Your submission has been saved and our training team will contact you within 24 hours.',
+      programSuccessTitle: 'Program Registration Confirmed!',
+      programSuccessBody:
+        'Your program registration has been saved under Program Registrations. Our training coordinator will reach out shortly with schedule details.',
       submitAnother: 'Submit Another Request',
       validationError: 'Please complete all required fields and provide a valid email and phone number.',
     },

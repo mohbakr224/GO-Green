@@ -257,8 +257,15 @@ export interface AdminProgramItem {
   location_ar: string;
   location_en: string;
   price: string;
+  image_url?: string;
   registration_open: boolean;
   is_published: boolean;
+}
+
+export interface AdminProgramSavePayload extends Omit<AdminProgramItem, 'id' | 'image_url'> {
+  image_data_url?: string | null;
+  image_filename?: string;
+  clear_image?: boolean;
 }
 
 export interface AdminSiteSettings {
@@ -292,9 +299,10 @@ function adminHeaders(token: string): HeadersInit {
 
 export function loginAdmin(
   username: string,
-  password: string
+  password: string,
+  lang: Language = 'en'
 ): Promise<{ token: string; username: string }> {
-  return apiRequest<{ token: string; username: string }>('/admin/auth/login', 'en', {
+  return apiRequest<{ token: string; username: string }>('/admin/auth/login', lang, {
     method: 'POST',
     body: JSON.stringify({ username, password }),
   });
@@ -307,17 +315,39 @@ export function logoutAdmin(token: string): Promise<{ ok: boolean }> {
   });
 }
 
+export interface AdminBootstrapResponse {
+  overview: AdminOverview;
+  contacts: AdminContactItem[];
+  registrations: AdminRegistrationItem[];
+  fields: AdminFieldItem[];
+  programs: AdminProgramItem[];
+  settings: AdminSiteSettings;
+  sections: AdminSectionItem[];
+}
+
+export function fetchAdminBootstrap(
+  token: string,
+  lang: Language
+): Promise<AdminBootstrapResponse> {
+  return apiRequest<AdminBootstrapResponse>('/admin/bootstrap', lang, {
+    headers: adminHeaders(token),
+  });
+}
+
 export function fetchAdminOverview(token: string, lang: Language): Promise<AdminOverview> {
   return apiRequest<AdminOverview>('/admin/overview', lang, {
     headers: adminHeaders(token),
   });
 }
 
-export function fetchAdminInbox(token: string): Promise<{
+export function fetchAdminInbox(
+  token: string,
+  lang: Language = 'ar'
+): Promise<{
   contacts: AdminContactItem[];
   registrations: AdminRegistrationItem[];
 }> {
-  return apiRequest('/admin/inbox', 'en', {
+  return apiRequest('/admin/inbox', lang, {
     headers: adminHeaders(token),
   });
 }
@@ -383,7 +413,7 @@ export function fetchAdminPrograms(token: string): Promise<AdminProgramItem[]> {
 
 export function createAdminProgram(
   token: string,
-  payload: Omit<AdminProgramItem, 'id'>
+  payload: AdminProgramSavePayload
 ): Promise<{ ok: boolean }> {
   return apiRequest<{ ok: boolean }>('/admin/programs', 'en', {
     method: 'POST',
@@ -395,7 +425,7 @@ export function createAdminProgram(
 export function updateAdminProgram(
   token: string,
   id: number,
-  payload: Omit<AdminProgramItem, 'id'>
+  payload: AdminProgramSavePayload
 ): Promise<{ ok: boolean }> {
   return apiRequest<{ ok: boolean }>(`/admin/programs/${id}`, 'en', {
     method: 'PATCH',

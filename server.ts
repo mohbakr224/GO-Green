@@ -29,6 +29,65 @@ const UPSTREAM_BASE = (
 
 const PORT = Number(process.env.PORT || 3000);
 
+function normalizeAdminRoutePath(rawValue: string | undefined): string {
+  const raw = (rawValue || '/gg-control').trim();
+  const normalized = '/' + raw.replace(/^\/+|\/+$/g, '');
+  return normalized === '/' ? '/gg-control' : normalized;
+}
+
+const ADMIN_ROUTE_PATH = normalizeAdminRoutePath(process.env.VITE_ADMIN_PATH);
+
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const MAX_FAILED_LOGIN_ATTEMPTS = 5;
+const failedLoginAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function getClientIp(req: Request): string {
+  return req.ip || req.socket.remoteAddress || 'unknown';
+}
+
+function pruneExpiredLoginLimits(now: number): void {
+  if (failedLoginAttempts.size < 500) return;
+  for (const [key, entry] of failedLoginAttempts) {
+    if (now >= entry.resetAt) {
+      failedLoginAttempts.delete(key);
+    }
+  }
+}
+
+function getRemainingBlockSeconds(keys: string[], now: number): number {
+  let maxWaitMs = 0;
+  for (const key of keys) {
+    const entry = failedLoginAttempts.get(key);
+    if (!entry) continue;
+    if (now >= entry.resetAt) {
+      failedLoginAttempts.delete(key);
+      continue;
+    }
+    if (entry.count >= MAX_FAILED_LOGIN_ATTEMPTS) {
+      maxWaitMs = Math.max(maxWaitMs, entry.resetAt - now);
+    }
+  }
+  return Math.ceil(maxWaitMs / 1000);
+}
+
+function recordFailedLogin(keys: string[], now: number): void {
+  pruneExpiredLoginLimits(now);
+  for (const key of keys) {
+    const existing = failedLoginAttempts.get(key);
+    if (!existing || now >= existing.resetAt) {
+      failedLoginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+    } else {
+      existing.count += 1;
+    }
+  }
+}
+
+function clearFailedLogins(keys: string[]): void {
+  for (const key of keys) {
+    failedLoginAttempts.delete(key);
+  }
+}
+
 interface AuthenticatedRequest extends Request {
   djangoSession?: DjangoAdminSession;
 }
@@ -71,20 +130,176 @@ async function fetchPublicUpstream<T>(apiPath: string, lang: 'ar' | 'en'): Promi
   return (await r.json()) as T;
 }
 
+interface CachedPublicResponse {
+  status: number;
+  contentType: string;
+  body: string;
+  freshUntil: number;
+  staleUntil: number;
+}
+
+const PUBLIC_CACHE_FRESH_MS = 30 * 1000;
+const PUBLIC_CACHE_STALE_MS = 5 * 60 * 1000;
+const publicGetCache = new Map<string, CachedPublicResponse>();
+const inflightPublicFetches = new Map<string, Promise<CachedPublicResponse>>();
+
+function clearPublicCache(): void {
+  publicGetCache.clear();
+}
+
+async function fetchAndCachePublic(
+  cacheKey: string,
+  targetUrl: string,
+  lang: string
+): Promise<CachedPublicResponse> {
+  const existingInflight = inflightPublicFetches.get(cacheKey);
+  if (existingInflight) return existingInflight;
+
+  const task = (async () => {
+    const upstreamRes = await fetch(targetUrl, {
+      headers: {
+        Accept: 'application/json',
+        'Accept-Language': lang,
+      },
+    });
+    const body = await upstreamRes.text();
+    const contentType = upstreamRes.headers.get('content-type') || 'application/json';
+    const entry: CachedPublicResponse = {
+      status: upstreamRes.status,
+      contentType,
+      body,
+      freshUntil: Date.now() + PUBLIC_CACHE_FRESH_MS,
+      staleUntil: Date.now() + PUBLIC_CACHE_STALE_MS,
+    };
+    if (upstreamRes.ok) {
+      publicGetCache.set(cacheKey, entry);
+    }
+    return entry;
+  })().finally(() => {
+    inflightPublicFetches.delete(cacheKey);
+  });
+
+  inflightPublicFetches.set(cacheKey, task);
+  return task;
+}
+
+function parseProgramImagePayload(
+  rawDataUrl: unknown,
+  rawFilename: unknown
+): { buffer: Buffer; mime: string; filename: string } | null {
+  if (!rawDataUrl) return null;
+  if (typeof rawDataUrl !== 'string') {
+    throw new Error('Invalid image payload');
+  }
+  const match = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(
+    rawDataUrl.trim()
+  );
+  if (!match) {
+    throw new Error('Unsupported image format. Use JPG, PNG, WebP, or GIF.');
+  }
+  const mime = match[1];
+  const buffer = Buffer.from(match[2], 'base64');
+  if (buffer.length === 0 || buffer.length > 5 * 1024 * 1024) {
+    throw new Error('Image file must be between 1 byte and 5 MB.');
+  }
+
+  const isJpeg =
+    mime === 'image/jpeg' && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  const isPng =
+    mime === 'image/png' &&
+    buffer.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  const isGif = mime === 'image/gif' && buffer.subarray(0, 4).toString('ascii') === 'GIF8';
+  const isWebp =
+    mime === 'image/webp' &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+
+  if (!isJpeg && !isPng && !isGif && !isWebp) {
+    throw new Error('Uploaded file content does not match an allowed image format.');
+  }
+
+  const extByMime: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+  };
+  const safeBase =
+    typeof rawFilename === 'string'
+      ? rawFilename
+          .replace(/\.[^.]+$/, '')
+          .replace(/[^a-zA-Z0-9_-]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 48) || 'program-image'
+      : 'program-image';
+
+  return {
+    buffer,
+    mime,
+    filename: `${safeBase}.${extByMime[mime]}`,
+  };
+}
+
 async function createApp() {
   const app = express();
-  app.use(express.json());
+  app.set('trust proxy', 1);
+  app.use('/api/admin/programs', express.json({ limit: '8mb' }));
+  app.use(express.json({ limit: '1mb' }));
+
+  app.use((req, res, next) => {
+    const cleanPath = req.path.replace(/\/+$/, '') || '/';
+    if (cleanPath === ADMIN_ROUTE_PATH || cleanPath.startsWith('/api/admin')) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+      res.setHeader('Cache-Control', 'no-store');
+    }
+    next();
+  });
+
+  app.get('/robots.txt', (_req, res) => {
+    res
+      .type('text/plain')
+      .send(`User-agent: *\nDisallow: /api/\nDisallow: ${ADMIN_ROUTE_PATH}\nDisallow: /admin\n`);
+  });
 
   // ==========================================================
   // DJANGO ADMIN AUTHENTICATION ROUTES
   // ==========================================================
   app.post('/api/admin/auth/login', async (req, res) => {
+    const lang = getLang(req);
+    const username = typeof req.body?.username === 'string' ? req.body.username : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (!username.trim() || !password || username.length > 150 || password.length > 256) {
+      res.status(400).json({
+        detail:
+          lang === 'ar'
+            ? 'يرجى إدخال اسم المستخدم وكلمة المرور بشكل صحيح.'
+            : 'Please enter a valid username and password.',
+      });
+      return;
+    }
+
+    const rateKeys = [`ip:${getClientIp(req)}`, `user:${username.trim().toLowerCase()}`];
+    const now = Date.now();
+    const blockedSeconds = getRemainingBlockSeconds(rateKeys, now);
+    if (blockedSeconds > 0) {
+      const waitMinutes = Math.max(1, Math.ceil(blockedSeconds / 60));
+      res.setHeader('Retry-After', String(blockedSeconds));
+      res.status(429).json({
+        detail:
+          lang === 'ar'
+            ? `تم تجاوز الحد المسموح لمحاولات الدخول الفاشلة. يرجى المحاولة بعد ${waitMinutes} دقيقة.`
+            : `Too many failed login attempts. Please try again in ${waitMinutes} minute(s).`,
+      });
+      return;
+    }
+
     try {
-      const username = String(req.body?.username || '');
-      const password = String(req.body?.password || '');
       const session = await loginWithDjangoAdmin(username, password);
+      clearFailedLogins(rateKeys);
       res.json({ token: session.token, username: session.username });
     } catch (err) {
+      recordFailedLogin(rateKeys, Date.now());
       res.status(401).json({
         detail: err instanceof Error ? err.message : 'Invalid username or password',
       });
@@ -101,6 +316,52 @@ async function createApp() {
   // ==========================================================
   // DJANGO-BACKED ADMIN CRUD ROUTES
   // ==========================================================
+  app.get('/api/admin/bootstrap', requireAdminAuth, async (req: AuthenticatedRequest, res) => {
+    const lang = getLang(req);
+    const session = req.djangoSession!;
+    try {
+      const [contacts, registrations, programs, fields, siteContent, objList, valList, prinList] =
+        await Promise.all([
+          fetchDjangoContacts(session, lang),
+          fetchDjangoRegistrations(session, lang),
+          fetchDjangoProgramsAdmin(session),
+          fetchDjangoFieldsAdmin(session),
+          fetchDjangoSiteContentAdmin(session),
+          fetchPublicUpstream<unknown[]>('/api/objectives/', lang),
+          fetchPublicUpstream<unknown[]>('/api/values/', lang),
+          fetchPublicUpstream<unknown[]>('/api/principles/', lang),
+        ]);
+
+      res.json({
+        overview: {
+          backendOnline: true,
+          backendUrl: UPSTREAM_BASE,
+          username: session.username,
+          counts: {
+            fields: fields.length,
+            programs: programs.length,
+            openPrograms: programs.filter((p) => p.registration_open && p.is_published).length,
+            objectives: Array.isArray(objList) ? objList.length : 0,
+            values: Array.isArray(valList) ? valList.length : 0,
+            principles: Array.isArray(prinList) ? prinList.length : 0,
+            contacts: contacts.length,
+            newContacts: contacts.filter((c) => c.status === 'new').length,
+            registrations: registrations.length,
+            newRegistrations: registrations.filter((r) => r.status === 'new').length,
+          },
+        },
+        contacts,
+        registrations,
+        fields,
+        programs,
+        settings: siteContent.settings,
+        sections: siteContent.sections,
+      });
+    } catch (err) {
+      handleAdminError(res, err, 'Failed to load Django dashboard');
+    }
+  });
+
   app.get('/api/admin/overview', requireAdminAuth, async (req: AuthenticatedRequest, res) => {
     const lang = getLang(req);
     const session = req.djangoSession!;
@@ -139,11 +400,12 @@ async function createApp() {
   });
 
   app.get('/api/admin/inbox', requireAdminAuth, async (req: AuthenticatedRequest, res) => {
+    const lang = getLang(req);
     const session = req.djangoSession!;
     try {
       const [contacts, registrations] = await Promise.all([
-        fetchDjangoContacts(session),
-        fetchDjangoRegistrations(session),
+        fetchDjangoContacts(session, lang),
+        fetchDjangoRegistrations(session, lang),
       ]);
       res.json({ contacts, registrations });
     } catch (err) {
@@ -192,7 +454,7 @@ async function createApp() {
       try {
         const modelPath =
           kind === 'contact' ? '/admin/inquiries/contactmessage/' : '/admin/inquiries/registration/';
-        await deleteDjangoObject(req.djangoSession!, modelPath, id);
+        await deleteDjangoObject(req.djangoSession!, modelPath, id, getLang(req));
         res.json({ ok: true });
       } catch (err) {
         handleAdminError(res, err, 'Failed to delete inquiry');
@@ -218,6 +480,7 @@ async function createApp() {
           .json({ detail: 'Training field, Arabic/English titles, and descriptions are required' });
         return;
       }
+      const imageFile = parseProgramImagePayload(b.image_data_url, b.image_filename);
       await saveDjangoProgram(req.djangoSession!, null, {
         field_id: String(b.field_id),
         title_ar: String(b.title_ar),
@@ -235,7 +498,9 @@ async function createApp() {
         price: String(b.price || ''),
         registration_open: b.registration_open !== false,
         is_published: b.is_published !== false,
+        image_file: imageFile,
       });
+      clearPublicCache();
       res.status(201).json({ ok: true });
     } catch (err) {
       handleAdminError(res, err, 'Failed to create Django program');
@@ -250,6 +515,7 @@ async function createApp() {
     }
     try {
       const b = req.body || {};
+      const imageFile = parseProgramImagePayload(b.image_data_url, b.image_filename);
       await saveDjangoProgram(req.djangoSession!, id, {
         field_id: String(b.field_id),
         title_ar: String(b.title_ar),
@@ -267,7 +533,10 @@ async function createApp() {
         price: String(b.price || ''),
         registration_open: Boolean(b.registration_open),
         is_published: Boolean(b.is_published),
+        image_file: imageFile,
+        clear_image: Boolean(b.clear_image),
       });
+      clearPublicCache();
       res.json({ ok: true });
     } catch (err) {
       handleAdminError(res, err, 'Failed to update Django program');
@@ -284,7 +553,8 @@ async function createApp() {
         return;
       }
       try {
-        await deleteDjangoObject(req.djangoSession!, '/admin/programs/program/', id);
+        await deleteDjangoObject(req.djangoSession!, '/admin/programs/program/', id, getLang(req));
+        clearPublicCache();
         res.json({ ok: true });
       } catch (err) {
         handleAdminError(res, err, 'Failed to delete Django program');
@@ -317,6 +587,7 @@ async function createApp() {
         order: Number(b.order) || 0,
         is_published: b.is_published !== false,
       });
+      clearPublicCache();
       res.status(201).json({ ok: true });
     } catch (err) {
       handleAdminError(res, err, 'Failed to create Django field');
@@ -340,6 +611,7 @@ async function createApp() {
         order: Number(b.order) || 0,
         is_published: b.is_published !== false,
       });
+      clearPublicCache();
       res.json({ ok: true });
     } catch (err) {
       handleAdminError(res, err, 'Failed to update Django field');
@@ -370,6 +642,7 @@ async function createApp() {
         footer_text_ar: String(b.footer_text_ar || ''),
         footer_text_en: String(b.footer_text_en || ''),
       });
+      clearPublicCache();
       res.json({ ok: true });
     } catch (err) {
       handleAdminError(res, err, 'Failed to save Django site settings');
@@ -393,6 +666,7 @@ async function createApp() {
         body_en: String(b.body_en || ''),
         is_published: b.is_published !== false,
       });
+      clearPublicCache();
       res.json({ ok: true });
     } catch (err) {
       handleAdminError(res, err, 'Failed to save Django section');
@@ -400,14 +674,37 @@ async function createApp() {
   });
 
   // ==========================================================
-  // PUBLIC API PROXY -> DJANGO REST API
+  // PUBLIC API PROXY -> DJANGO REST API (with SWR cache)
   // ==========================================================
   app.use('/api', async (req, res) => {
     try {
+      const lang = req.get('accept-language') || 'ar';
       const targetUrl = `${UPSTREAM_BASE}${req.originalUrl}`;
+
+      if (req.method === 'GET') {
+        const cacheKey = `${lang}:${req.originalUrl}`;
+        const cached = publicGetCache.get(cacheKey);
+        const now = Date.now();
+
+        if (cached && now < cached.freshUntil) {
+          res.status(cached.status).type(cached.contentType).send(cached.body);
+          return;
+        }
+
+        if (cached && now < cached.staleUntil) {
+          void fetchAndCachePublic(cacheKey, targetUrl, lang).catch(() => undefined);
+          res.status(cached.status).type(cached.contentType).send(cached.body);
+          return;
+        }
+
+        const fresh = await fetchAndCachePublic(cacheKey, targetUrl, lang);
+        res.status(fresh.status).type(fresh.contentType).send(fresh.body);
+        return;
+      }
+
       const headers: Record<string, string> = {
         Accept: 'application/json',
-        'Accept-Language': req.get('accept-language') || 'ar',
+        'Accept-Language': lang,
       };
 
       const fetchOptions: RequestInit = {
@@ -415,7 +712,7 @@ async function createApp() {
         headers,
       };
 
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
+      if (req.method !== 'HEAD') {
         headers['Content-Type'] = 'application/json';
         fetchOptions.body = JSON.stringify(req.body ?? {});
       }
@@ -453,6 +750,22 @@ async function createApp() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${PORT}`);
+    // Pre-warm public GET cache in background so initial visitor page loads are instant
+    const warmEndpoints = [
+      '/api/site/',
+      '/api/fields/',
+      '/api/programs/',
+      '/api/objectives/',
+      '/api/values/',
+      '/api/principles/',
+    ];
+    for (const lang of ['ar', 'en'] as const) {
+      for (const ep of warmEndpoints) {
+        void fetchAndCachePublic(`${lang}:${ep}`, `${UPSTREAM_BASE}${ep}`, lang).catch(
+          () => undefined
+        );
+      }
+    }
   });
 }
 

@@ -32,11 +32,18 @@ const NAV_SECTION_IDS = [
   'contact',
 ] as const;
 
+function getAdminRoutePath(): string {
+  const raw = (import.meta.env.VITE_ADMIN_PATH || '/gg-control').trim();
+  const normalized = '/' + raw.replace(/^\/+|\/+$/g, '');
+  return normalized === '/' ? '/gg-control' : normalized;
+}
+
+const ADMIN_ROUTE_PATH = getAdminRoutePath();
+
 function checkIsAdminPath(): boolean {
   if (typeof window === 'undefined') return false;
-  const cleanPath = window.location.pathname.replace(/\/+$/, '');
-  const params = new URLSearchParams(window.location.search);
-  return cleanPath === '/admin' || window.location.hash === '#admin' || params.get('admin') === '1';
+  const cleanPath = window.location.pathname.replace(/\/+$/, '') || '/';
+  return cleanPath === ADMIN_ROUTE_PATH;
 }
 
 export default function App() {
@@ -58,6 +65,7 @@ export default function App() {
   const [fields, setFields] = useState<ApiTrainingField[]>([]);
 
   const [programs, setPrograms] = useState<ApiProgram[]>([]);
+  const [allPrograms, setAllPrograms] = useState<ApiProgram[]>([]);
   const [programsLoading, setProgramsLoading] = useState<boolean>(true);
   const [programFilterUpcoming, setProgramFilterUpcoming] = useState<boolean>(false);
   const [programFilterField, setProgramFilterField] = useState<string>('');
@@ -84,6 +92,18 @@ export default function App() {
         ? 'لوحة الإدارة | GO GREEN'
         : 'Admin Console | GO GREEN'
       : UI_COPY[lang].pageTitle;
+
+    const existingRobots = document.querySelector('meta[name="robots"]');
+    if (isAdminRoute) {
+      const meta = existingRobots ?? document.createElement('meta');
+      meta.setAttribute('name', 'robots');
+      meta.setAttribute('content', 'noindex, nofollow, noarchive');
+      if (!existingRobots) {
+        document.head.appendChild(meta);
+      }
+    } else if (existingRobots) {
+      existingRobots.remove();
+    }
   }, [lang, isAdminRoute]);
 
   // Fetch bilingual site content, objectives, values, principles, and fields whenever language changes
@@ -96,13 +116,15 @@ export default function App() {
       fetchValues(lang),
       fetchPrinciples(lang),
       fetchFields(lang),
-    ]).then(([siteRes, objRes, valRes, prinRes, fieldsRes]) => {
+      fetchPrograms(lang),
+    ]).then(([siteRes, objRes, valRes, prinRes, fieldsRes, allProgsRes]) => {
       if (cancelled) return;
       if (siteRes.status === 'fulfilled') setSiteData(siteRes.value);
       if (objRes.status === 'fulfilled') setObjectives(objRes.value);
       if (valRes.status === 'fulfilled') setValues(valRes.value);
       if (prinRes.status === 'fulfilled') setPrinciples(prinRes.value);
       if (fieldsRes.status === 'fulfilled') setFields(fieldsRes.value);
+      if (allProgsRes.status === 'fulfilled') setAllPrograms(allProgsRes.value);
     });
 
     return () => {
@@ -264,7 +286,7 @@ export default function App() {
           selectedProgramId={selectedProgramId}
           onChangeProgramId={setSelectedProgramId}
           fields={fields}
-          programs={programs}
+          programs={allPrograms}
           siteSettings={siteData?.settings}
         />
       </main>

@@ -41,6 +41,7 @@ export function ContactSection({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [submittedRecord, setSubmittedRecord] = useState<{
+    kind: 'contact' | 'registration';
     name: string;
     email: string;
     phone: string;
@@ -125,6 +126,7 @@ export function ContactSection({
         );
 
         setSubmittedRecord({
+          kind: 'registration',
           name: fullName.trim(),
           email: email.trim(),
           phone: phoneNumber.trim(),
@@ -155,6 +157,7 @@ export function ContactSection({
         );
 
         setSubmittedRecord({
+          kind: 'contact',
           name: fullName.trim(),
           email: email.trim(),
           phone: phoneNumber.trim(),
@@ -328,10 +331,14 @@ export function ContactSection({
                   </span>
                   <div>
                     <h4 className="text-headline-sm font-headline-sm text-primary">
-                      {copy.successTitle}
+                      {submittedRecord.kind === 'registration'
+                        ? copy.programSuccessTitle
+                        : copy.successTitle}
                     </h4>
                     <p className="text-body-sm font-body-sm text-on-surface-variant">
-                      {copy.successBody}
+                      {submittedRecord.kind === 'registration'
+                        ? copy.programSuccessBody
+                        : copy.successBody}
                     </p>
                   </div>
                 </div>
@@ -350,7 +357,13 @@ export function ContactSection({
                     <span dir="ltr">{submittedRecord.phone}</span>
                   </div>
                   <div>
-                    <strong className="text-primary">{copy.domainLabel.replace(' *', '')}:</strong>{' '}
+                    <strong className="text-primary">
+                      {(submittedRecord.kind === 'registration'
+                        ? copy.programSelectLabel
+                        : copy.domainLabel
+                      ).replace(' *', '')}
+                      :
+                    </strong>{' '}
                     {submittedRecord.targetTitle}
                   </div>
                 </div>
@@ -366,35 +379,49 @@ export function ContactSection({
               </div>
             ) : (
               <form className="space-y-4" id="leadForm" onSubmit={handleSubmit} noValidate>
-                {openPrograms.length > 0 && (
-                  <div>
-                    <span className="block text-xs font-label-lg font-semibold text-primary mb-1.5">
-                      {copy.requestTypeLabel}
-                    </span>
-                    <div className="grid grid-cols-2 gap-1.5 p-1 bg-surface-container rounded-lg border border-outline-variant/30">
-                      <button
-                        type="button"
-                        onClick={() => setRequestMode('contact')}
-                        className={`min-h-[40px] px-3 text-xs font-label-md rounded-md transition-colors cursor-pointer ${
-                          requestMode === 'contact'
-                            ? 'bg-surface-container-lowest text-primary font-bold shadow-sm'
-                            : 'text-on-surface-variant hover:text-primary'
-                        }`}
-                      >
-                        {copy.generalInquiryType}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRequestMode('registration')}
-                        className={`min-h-[40px] px-3 text-xs font-label-md rounded-md transition-colors cursor-pointer ${
-                          requestMode === 'registration'
-                            ? 'bg-surface-container-lowest text-primary font-bold shadow-sm'
-                            : 'text-on-surface-variant hover:text-primary'
-                        }`}
-                      >
-                        {copy.programRegistrationType}
-                      </button>
-                    </div>
+                <div>
+                  <span className="block text-xs font-label-lg font-semibold text-primary mb-1.5">
+                    {copy.requestTypeLabel}
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5 p-1 bg-surface-container rounded-lg border border-outline-variant/30">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRequestMode('contact');
+                        setErrorMsg('');
+                      }}
+                      className={`min-h-[40px] px-3 text-xs font-label-md rounded-md transition-colors cursor-pointer ${
+                        requestMode === 'contact'
+                          ? 'bg-surface-container-lowest text-primary font-bold shadow-sm'
+                          : 'text-on-surface-variant hover:text-primary'
+                      }`}
+                    >
+                      {copy.generalInquiryType}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRequestMode('registration');
+                        setErrorMsg('');
+                        if (!selectedProgramId && openPrograms.length > 0) {
+                          onChangeProgramId(openPrograms[0].id);
+                        }
+                      }}
+                      className={`min-h-[40px] px-3 text-xs font-label-md rounded-md transition-colors cursor-pointer ${
+                        requestMode === 'registration'
+                          ? 'bg-surface-container-lowest text-primary font-bold shadow-sm'
+                          : 'text-on-surface-variant hover:text-primary'
+                      }`}
+                    >
+                      {copy.programRegistrationType}
+                      {openPrograms.length > 0 ? ` (${openPrograms.length})` : ''}
+                    </button>
+                  </div>
+                </div>
+
+                {requestMode === 'registration' && openPrograms.length === 0 && (
+                  <div className="rounded-lg bg-surface-container border border-outline-variant/40 px-4 py-3 text-xs font-body-sm text-on-surface-variant leading-relaxed">
+                    {copy.noOpenProgramsNotice}
                   </div>
                 )}
 
@@ -597,10 +624,16 @@ export function ContactSection({
 
                 <button
                   type="submit"
-                  disabled={submitting}
-                  className="w-full h-12 bg-primary-container hover:bg-primary disabled:opacity-60 text-on-primary font-label-lg rounded-lg transition-all duration-200 flex items-center justify-center gap-2 shadow-md hover:shadow-lg active:scale-[0.99] cursor-pointer"
+                  disabled={submitting || (requestMode === 'registration' && openPrograms.length === 0)}
+                  className="w-full h-12 bg-primary-container hover:bg-primary disabled:opacity-60 text-on-primary font-label-lg rounded-lg transition-all duration-200 flex items-center justify-center gap-2 shadow-md hover:shadow-lg active:scale-[0.99] cursor-pointer disabled:cursor-not-allowed"
                 >
-                  <span>{submitting ? copy.submittingBtn : copy.submitBtn}</span>
+                  <span>
+                    {submitting
+                      ? copy.submittingBtn
+                      : requestMode === 'registration'
+                        ? copy.submitRegistrationBtn
+                        : copy.submitBtn}
+                  </span>
                   <span className="material-symbols-outlined text-xl">send</span>
                 </button>
 

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   HERO_IMAGE_URL,
   Language,
@@ -33,6 +34,18 @@ export function DomainsSection({
   onEnrollProgram,
 }: DomainsSectionProps) {
   const copy = UI_COPY[lang].domainsSection;
+  const [lightboxProgram, setLightboxProgram] = useState<{ src: string; title: string } | null>(
+    null
+  );
+
+  useEffect(() => {
+    if (!lightboxProgram) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxProgram(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxProgram]);
 
   const domainCards: TrainingDomain[] =
     fields && fields.length > 0
@@ -198,14 +211,35 @@ export function DomainsSection({
                     className="bg-surface-container-lowest rounded-xl border border-outline-variant/30 custom-shadow overflow-hidden flex flex-col justify-between"
                   >
                     <div>
-                      <div className="h-44 w-full bg-surface-container overflow-hidden">
-                        <img
-                          src={prog.image ?? HERO_IMAGE_URL}
-                          alt={prog.title}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
+                      {prog.image ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLightboxProgram({ src: prog.image!, title: prog.title })
+                          }
+                          aria-label={prog.title}
+                          className="group relative h-60 sm:h-64 w-full bg-surface-container-low border-b border-outline-variant/20 overflow-hidden flex items-center justify-center p-2 cursor-zoom-in"
+                        >
+                          <img
+                            src={prog.image}
+                            alt={prog.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.02]"
+                          />
+                          <span className="absolute bottom-2.5 end-2.5 inline-flex items-center justify-center w-8 h-8 rounded-lg bg-primary/80 text-on-primary opacity-0 group-hover:opacity-100 transition-opacity shadow-sm">
+                            <span className="material-symbols-outlined text-[18px]">zoom_in</span>
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="h-52 w-full bg-surface-container overflow-hidden">
+                          <img
+                            src={HERO_IMAGE_URL}
+                            alt={prog.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )}
                       <div className="p-5 space-y-3">
                         <div className="flex items-center gap-2 text-xs text-secondary font-label-md">
                           <span>
@@ -290,6 +324,36 @@ export function DomainsSection({
           )}
         </div>
       </div>
+
+      {lightboxProgram && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={lightboxProgram.title}
+          onClick={() => setLightboxProgram(null)}
+        >
+          <div
+            className="relative max-w-4xl w-full max-h-[90vh] flex flex-col items-center gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxProgram(null)}
+              aria-label={UI_COPY[lang].modal.close}
+              className="self-end inline-flex items-center justify-center w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white cursor-pointer transition-colors"
+            >
+              <span className="material-symbols-outlined text-xl">close</span>
+            </button>
+            <img
+              src={lightboxProgram.src}
+              alt={lightboxProgram.title}
+              referrerPolicy="no-referrer"
+              className="max-w-full max-h-[80vh] object-contain rounded-xl shadow-2xl bg-surface-container-lowest"
+            />
+          </div>
+        </div>
+      )}
     </section>
   );
 }

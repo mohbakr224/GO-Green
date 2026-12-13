@@ -51,6 +51,7 @@ export interface DjangoProgramAdminItem {
   location_ar: string;
   location_en: string;
   price: string;
+  image_url: string;
   registration_open: boolean;
   is_published: boolean;
 }
@@ -225,11 +226,15 @@ export function sanitizeOptionalUrl(raw: unknown): string {
   throw new Error('URL must start with https:// or http://');
 }
 
-async function adminGetHtml(session: DjangoAdminSession, adminPath: string): Promise<string> {
+async function adminGetHtml(
+  session: DjangoAdminSession,
+  adminPath: string,
+  acceptLang: 'ar' | 'en' = 'en'
+): Promise<string> {
   const res = await fetch(`${UPSTREAM_BASE}${adminPath}`, {
     headers: {
       Cookie: cookieHeader(session.cookies),
-      'Accept-Language': 'en',
+      'Accept-Language': acceptLang,
     },
     redirect: 'manual',
   });
@@ -244,6 +249,13 @@ async function adminGetHtml(session: DjangoAdminSession, adminPath: string): Pro
     }
   }
 
+  if (res.status === 404) {
+    throw new Error('Record not found');
+  }
+  if (!res.ok) {
+    throw new Error(`Upstream admin request failed (${res.status})`);
+  }
+
   const html = await res.text();
   if (html.includes('id="login-form"') || html.includes('action="/admin/login/"')) {
     sessions.delete(session.token);
@@ -252,30 +264,52 @@ async function adminGetHtml(session: DjangoAdminSession, adminPath: string): Pro
   return html;
 }
 
+function extractDeleteFormCsrfToken(html: string): string | null {
+  const forms = html.match(/<form\b[\s\S]*?<\/form>/gi) || [];
+  for (const form of forms) {
+    if (/\bname="post"/i.test(form)) {
+      const token = extractCsrfToken(form);
+      if (token) return token;
+    }
+  }
+  return extractCsrfToken(html);
+}
+
 async function adminPostForm(
   session: DjangoAdminSession,
   adminPath: string,
-  buildParams: (formHtml: string) => URLSearchParams
+  buildBody: (formHtml: string) => URLSearchParams | FormData
 ): Promise<void> {
   const formHtml = await adminGetHtml(session, adminPath);
-  const csrf = extractCsrfToken(formHtml);
+  const csrf = adminPath.endsWith('/delete/')
+    ? extractDeleteFormCsrfToken(formHtml)
+    : extractCsrfToken(formHtml);
   if (!csrf) {
-    throw new Error('Unable to read CSRF token from Django Admin');
+    throw new Error('Unable to read CSRF token from Admin');
   }
 
-  const params = buildParams(formHtml);
-  params.set('csrfmiddlewaretoken', csrf);
+  const bodyPayload = buildBody(formHtml);
+  const headers: Record<string, string> = {
+    Cookie: cookieHeader(session.cookies),
+    Referer: `${UPSTREAM_BASE}${adminPath}`,
+    Origin: UPSTREAM_BASE,
+    'Accept-Language': 'en',
+  };
+
+  let fetchBody: string | FormData;
+  if (bodyPayload instanceof FormData) {
+    bodyPayload.set('csrfmiddlewaretoken', csrf);
+    fetchBody = bodyPayload;
+  } else {
+    bodyPayload.set('csrfmiddlewaretoken', csrf);
+    headers['Content-Type'] = 'application/x-www-form-urlencoded';
+    fetchBody = bodyPayload.toString();
+  }
 
   const res = await fetch(`${UPSTREAM_BASE}${adminPath}`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Cookie: cookieHeader(session.cookies),
-      Referer: `${UPSTREAM_BASE}${adminPath}`,
-      Origin: UPSTREAM_BASE,
-      'Accept-Language': 'en',
-    },
-    body: params.toString(),
+    headers,
+    body: fetchBody,
     redirect: 'manual',
   });
 
@@ -295,8 +329,11 @@ async function adminPostForm(
   if (errorMsg) {
     throw new Error(errorMsg);
   }
+  if (adminPath.endsWith('/delete/')) {
+    throw new Error('Delete confirmation was not accepted by the server.');
+  }
   if (!res.ok) {
-    throw new Error(`Django Admin rejected update (${res.status})`);
+    throw new Error(`Admin rejected update (${res.status})`);
   }
 }
 
@@ -364,8 +401,8 @@ export async function loginWithDjangoAdmin(
 function extractListRowsWithIds(
   html: string,
   modelPathPrefix: string
-): Array<{ id: number; rowText: string; cells: string[] }> {
-  const results: Array<{ id: number; rowText: string; cells: string[] }> = [];
+): Array<{ id: number; rowText: string; cells: string[]; createdAt: string }> {
+  const results: Array<{ id: number; rowText: string; cells: string[]; createdAt: string }> = [];
   const seen = new Set<number>();
   const rowMatches = html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi);
   const idRegex = new RegExp(`${modelPathPrefix.replace(/\//g, '\\/')}(\\d+)\\/change\\/`);
@@ -381,17 +418,28 @@ function extractListRowsWithIds(
     const cells = [...rowHtml.matchAll(/<(?:td|th)[^>]*>([\s\S]*?)<\/(?:td|th)>/gi)].map((c) =>
       stripTags(c[1])
     );
+    const createdCellMatch = rowHtml.match(
+      /<td[^>]*class="[^"]*field-created_at[^"]*"[^>]*>([\s\S]*?)<\/td>/i
+    );
+    const createdAt = createdCellMatch
+      ? stripTags(createdCellMatch[1])
+      : cells[cells.length - 1] || '';
+
     results.push({
       id,
       rowText: stripTags(rowHtml),
       cells,
+      createdAt,
     });
   }
   return results;
 }
 
-export async function fetchDjangoContacts(session: DjangoAdminSession): Promise<DjangoContactItem[]> {
-  const listHtml = await adminGetHtml(session, '/admin/inquiries/contactmessage/');
+export async function fetchDjangoContacts(
+  session: DjangoAdminSession,
+  lang: 'ar' | 'en' = 'ar'
+): Promise<DjangoContactItem[]> {
+  const listHtml = await adminGetHtml(session, '/admin/inquiries/contactmessage/', lang);
   const rows = extractListRowsWithIds(listHtml, '/admin/inquiries/contactmessage/');
 
   const items = await Promise.all(
@@ -404,7 +452,6 @@ export async function fetchDjangoContacts(session: DjangoAdminSession): Promise<
       const status = (['new', 'contacted', 'done'].includes(statusSel.value)
         ? statusSel.value
         : 'new') as DjangoContactItem['status'];
-      const createdAt = row.cells[row.cells.length - 2] || row.cells[row.cells.length - 1] || '';
       return {
         id: row.id,
         name: extractInputVal(detailHtml, 'name'),
@@ -413,7 +460,7 @@ export async function fetchDjangoContacts(session: DjangoAdminSession): Promise<
         message: extractTextareaVal(detailHtml, 'message'),
         status,
         internal_notes: extractTextareaVal(detailHtml, 'internal_notes'),
-        created_at: createdAt,
+        created_at: row.createdAt,
       };
     })
   );
@@ -422,9 +469,10 @@ export async function fetchDjangoContacts(session: DjangoAdminSession): Promise<
 }
 
 export async function fetchDjangoRegistrations(
-  session: DjangoAdminSession
+  session: DjangoAdminSession,
+  lang: 'ar' | 'en' = 'ar'
 ): Promise<DjangoRegistrationItem[]> {
-  const listHtml = await adminGetHtml(session, '/admin/inquiries/registration/');
+  const listHtml = await adminGetHtml(session, '/admin/inquiries/registration/', lang);
   const rows = extractListRowsWithIds(listHtml, '/admin/inquiries/registration/');
 
   const items = await Promise.all(
@@ -438,7 +486,6 @@ export async function fetchDjangoRegistrations(
       const status = (['new', 'contacted', 'done'].includes(statusSel.value)
         ? statusSel.value
         : 'new') as DjangoRegistrationItem['status'];
-      const createdAt = row.cells[row.cells.length - 2] || row.cells[row.cells.length - 1] || '';
       return {
         id: row.id,
         program_id: progSel.value,
@@ -449,7 +496,7 @@ export async function fetchDjangoRegistrations(
         notes: extractTextareaVal(detailHtml, 'notes'),
         status,
         internal_notes: extractTextareaVal(detailHtml, 'internal_notes'),
-        created_at: createdAt,
+        created_at: row.createdAt,
       };
     })
   );
@@ -493,13 +540,42 @@ export async function updateDjangoInquiry(
 export async function deleteDjangoObject(
   session: DjangoAdminSession,
   appModelPath: string,
-  id: number
+  id: number,
+  lang: 'ar' | 'en' = 'en'
 ): Promise<void> {
-  await adminPostForm(session, `${appModelPath}${id}/delete/`, () => {
+  await adminPostForm(session, `${appModelPath}${id}/delete/`, (formHtml) => {
+    const postInputs = formHtml.match(/<input\b[^>]*\bname="post"[^>]*>/gi) || [];
+    const hasPostConfirm = postInputs.some((tag) => /\bvalue="yes"/i.test(tag));
+    if (!hasPostConfirm) {
+      throw new Error(
+        lang === 'ar'
+          ? 'تعذّر حذف هذا السجل لوجود بيانات أو تسجيلات مرتبطة به أو لعدم توفر صلاحية الحذف.'
+          : 'Cannot delete this record because related items depend on it or deletion is not permitted.'
+      );
+    }
     const params = new URLSearchParams();
     params.set('post', 'yes');
     return params;
   });
+}
+
+function extractProgramImageUrl(html: string): string {
+  const blockMatch = html.match(/class="[^"]*field-image[^"]*"[\s\S]{0,2000}/i);
+  if (!blockMatch) return '';
+  const block = blockMatch[0].split(/class="[^"]*field-registration_open/i)[0] || blockMatch[0];
+  const linkMatch = block.match(/<a[^>]*\bhref="([^"]+)"[^>]*>/i);
+  if (!linkMatch) return '';
+  const rawHref = decodeHtmlEntities(linkMatch[1]).trim();
+  if (!rawHref || rawHref === '#' || rawHref.toLowerCase().startsWith('javascript:')) {
+    return '';
+  }
+  const resolved = rawHref.startsWith('/') ? `${UPSTREAM_BASE}${rawHref}` : rawHref;
+  try {
+    const parsed = new URL(resolved);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? resolved : '';
+  } catch {
+    return '';
+  }
 }
 
 export async function fetchDjangoProgramsAdmin(
@@ -531,6 +607,7 @@ export async function fetchDjangoProgramsAdmin(
         location_ar: extractInputVal(html, 'location_ar'),
         location_en: extractInputVal(html, 'location_en'),
         price: extractInputVal(html, 'price'),
+        image_url: extractProgramImageUrl(html),
         registration_open: extractCheckboxVal(html, 'registration_open'),
         is_published: extractCheckboxVal(html, 'is_published'),
       };
@@ -538,13 +615,54 @@ export async function fetchDjangoProgramsAdmin(
   );
 }
 
+export interface DjangoProgramSaveInput extends Omit<DjangoProgramAdminItem, 'id' | 'image_url'> {
+  image_file?: {
+    buffer: Buffer;
+    mime: string;
+    filename: string;
+  } | null;
+  clear_image?: boolean;
+}
+
 export async function saveDjangoProgram(
   session: DjangoAdminSession,
   id: number | null,
-  input: Omit<DjangoProgramAdminItem, 'id'>
+  input: DjangoProgramSaveInput
 ): Promise<void> {
   const path = id ? `/admin/programs/program/${id}/change/` : '/admin/programs/program/add/';
   await adminPostForm(session, path, () => {
+    const useMultipart = Boolean(input.image_file) || Boolean(input.clear_image);
+    if (useMultipart) {
+      const form = new FormData();
+      form.set('field', String(input.field_id));
+      form.set('title_ar', input.title_ar.trim());
+      form.set('title_en', input.title_en.trim());
+      form.set('description_ar', input.description_ar.trim());
+      form.set('description_en', input.description_en.trim());
+      form.set('trainer_ar', input.trainer_ar.trim());
+      form.set('trainer_en', input.trainer_en.trim());
+      form.set('start_date', input.start_date.trim());
+      form.set('duration_ar', input.duration_ar.trim());
+      form.set('duration_en', input.duration_en.trim());
+      form.set('mode', input.mode);
+      form.set('location_ar', input.location_ar.trim());
+      form.set('location_en', input.location_en.trim());
+      form.set('price', input.price.trim());
+      if (input.registration_open) form.set('registration_open', 'on');
+      if (input.is_published) form.set('is_published', 'on');
+      if (input.image_file) {
+        const bytes = new Uint8Array(input.image_file.buffer);
+        form.set(
+          'image',
+          new Blob([bytes], { type: input.image_file.mime }),
+          input.image_file.filename
+        );
+      } else if (input.clear_image) {
+        form.set('image-clear', 'on');
+      }
+      return form;
+    }
+
     const params = new URLSearchParams();
     params.set('field', String(input.field_id));
     params.set('title_ar', input.title_ar.trim());
