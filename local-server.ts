@@ -240,7 +240,8 @@ function parseProgramImagePayload(
   };
 }
 
-async function createApp() {
+export async function createApp(options: { serverless?: boolean } = {}) {
+  const serverless = options.serverless === true;
   const app = express();
   app.set('trust proxy', 1);
   app.use('/api/admin/programs', express.json({ limit: '8mb' }));
@@ -279,6 +280,13 @@ async function createApp() {
       return;
     }
 
+    const configuredUsername = process.env.GO_GREEN_ADMIN_USERNAME;
+    const configuredPassword = process.env.GO_GREEN_ADMIN_PASSWORD;
+    if (process.env.VERCEL && (!configuredUsername || !configuredPassword)) {
+      res.status(503).json({ detail: 'Admin login is not configured on the server.' });
+      return;
+    }
+
     const rateKeys = [`ip:${getClientIp(req)}`, `user:${username.trim().toLowerCase()}`];
     const now = Date.now();
     const blockedSeconds = getRemainingBlockSeconds(rateKeys, now);
@@ -295,6 +303,12 @@ async function createApp() {
     }
 
     try {
+      if (
+        (configuredUsername && username !== configuredUsername) ||
+        (configuredPassword && password !== configuredPassword)
+      ) {
+        throw new Error('Invalid username or password');
+      }
       const session = await loginWithDjangoAdmin(username, password);
       clearFailedLogins(rateKeys);
       res.json({ token: session.token, username: session.username });
@@ -728,14 +742,14 @@ async function createApp() {
     }
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (!serverless && process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  } else {
+  } else if (!serverless) {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
@@ -748,7 +762,8 @@ async function createApp() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  if (!serverless) {
+    app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${PORT}`);
     // Pre-warm public GET cache in background so initial visitor page loads are instant
     const warmEndpoints = [
@@ -766,7 +781,12 @@ async function createApp() {
         );
       }
     }
-  });
+    });
+  }
+
+  return app;
 }
 
-createApp();
+if (!process.env.VERCEL) {
+  void createApp();
+}
