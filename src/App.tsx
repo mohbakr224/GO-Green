@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { AdminPage } from './components/AdminPage';
 import { ContactSection } from './components/ContactSection';
 import { DomainModal } from './components/DomainModal';
 import { DomainsSection } from './components/DomainsSection';
@@ -39,6 +38,7 @@ function getAdminRoutePath(): string {
 }
 
 const ADMIN_ROUTE_PATH = getAdminRoutePath();
+const DJANGO_ADMIN_URL = 'https://go-green-api-pb5r.onrender.com/admin/';
 
 function checkIsAdminPath(): boolean {
   if (typeof window === 'undefined') return false;
@@ -49,8 +49,6 @@ function checkIsAdminPath(): boolean {
 export default function App() {
   const [lang, setLang] = useState<Language>('ar');
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(checkIsAdminPath);
-  const [adminToken, setAdminToken] = useState<string | null>(null);
-  const [contentRevision, setContentRevision] = useState<number>(0);
 
   const [activeSection, setActiveSection] = useState<string>('hero');
   const [selectedDomainValue, setSelectedDomainValue] = useState<string>('');
@@ -83,6 +81,12 @@ export default function App() {
       window.removeEventListener('hashchange', onPopState);
     };
   }, []);
+
+  useEffect(() => {
+    if (isAdminRoute) {
+      window.location.replace(DJANGO_ADMIN_URL);
+    }
+  }, [isAdminRoute]);
 
   useEffect(() => {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -130,7 +134,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [lang, contentRevision]);
+  }, [lang]);
 
   // Fetch filtered programs from backend
   useEffect(() => {
@@ -154,7 +158,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [lang, programFilterUpcoming, programFilterField, contentRevision]);
+  }, [lang, programFilterUpcoming, programFilterField]);
 
   useEffect(() => {
     const updateActiveOnScroll = () => {
@@ -233,22 +237,11 @@ export default function App() {
     handleNavigate('contact');
   };
 
-  const exitAdmin = () => {
-    window.history.pushState(null, '', '/');
-    setIsAdminRoute(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   if (isAdminRoute) {
     return (
-      <AdminPage
-        lang={lang}
-        onToggleLang={() => setLang((prev) => (prev === 'ar' ? 'en' : 'ar'))}
-        onExitAdmin={exitAdmin}
-        onContentUpdated={() => setContentRevision((n) => n + 1)}
-        adminToken={adminToken}
-        onSetAdminToken={setAdminToken}
-      />
+      <main className="min-h-screen grid place-items-center bg-background text-on-surface font-body-md">
+        <p>Redirecting to the Django admin…</p>
+      </main>
     );
   }
 
