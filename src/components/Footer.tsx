@@ -1,15 +1,31 @@
 import { Language, SOCIAL_LINKS, UI_COPY } from '../data/content';
+import type { SiteSettings } from '../services/api';
 import { GoGreenLogo } from './Header';
 
 interface FooterProps {
   lang: Language;
   onNavigate: (sectionId: string) => void;
   onOpenLegal: (type: 'privacy' | 'terms') => void;
+  siteSettings?: SiteSettings | null;
 }
 
-export function Footer({ lang, onNavigate, onOpenLegal }: FooterProps) {
+export function Footer({ lang, onNavigate, onOpenLegal, siteSettings }: FooterProps) {
   const copy = UI_COPY[lang].footer;
   const nav = UI_COPY[lang].nav;
+
+  const whatsappUrl = siteSettings?.whatsapp
+    ? `https://wa.me/${siteSettings.whatsapp.replace(/[^\d]/g, '')}`
+    : SOCIAL_LINKS.whatsapp;
+  const phoneDisplay = siteSettings?.whatsapp || SOCIAL_LINKS.phoneDisplay;
+  const phoneHref = siteSettings?.whatsapp
+    ? `tel:${siteSettings.whatsapp}`
+    : SOCIAL_LINKS.phoneHref;
+  const linkedinUrl = siteSettings?.linkedin || SOCIAL_LINKS.linkedin;
+  const instagramUrl = siteSettings?.instagram || SOCIAL_LINKS.instagram;
+  const facebookUrl = siteSettings?.facebook || SOCIAL_LINKS.facebook;
+  const emailDisplay = siteSettings?.email || 'info@gogreen-ye.com';
+  const branchAddress = siteSettings?.address || copy.branchAddress;
+  const footerTagline = siteSettings?.footer_text || copy.tagline;
 
   const quickLinks = [
     { id: 'hero', label: nav.home },
@@ -36,7 +52,7 @@ export function Footer({ lang, onNavigate, onOpenLegal }: FooterProps) {
               <a
                 aria-label="LinkedIn"
                 className="w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-white/10 hover:bg-secondary flex items-center justify-center text-on-primary transition-colors"
-                href={SOCIAL_LINKS.linkedin}
+                href={linkedinUrl}
                 rel="noopener noreferrer"
                 target="_blank"
               >
@@ -47,7 +63,7 @@ export function Footer({ lang, onNavigate, onOpenLegal }: FooterProps) {
               <a
                 aria-label="Instagram"
                 className="w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-white/10 hover:bg-secondary flex items-center justify-center text-on-primary transition-colors"
-                href={SOCIAL_LINKS.instagram}
+                href={instagramUrl}
                 rel="noopener noreferrer"
                 target="_blank"
               >
@@ -58,7 +74,7 @@ export function Footer({ lang, onNavigate, onOpenLegal }: FooterProps) {
               <a
                 aria-label="Facebook"
                 className="w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-white/10 hover:bg-secondary flex items-center justify-center text-on-primary transition-colors"
-                href={SOCIAL_LINKS.facebook}
+                href={facebookUrl}
                 rel="noopener noreferrer"
                 target="_blank"
               >
@@ -69,7 +85,7 @@ export function Footer({ lang, onNavigate, onOpenLegal }: FooterProps) {
               <a
                 aria-label="WhatsApp"
                 className="w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-white/10 hover:bg-secondary flex items-center justify-center text-on-primary transition-colors"
-                href={SOCIAL_LINKS.whatsapp}
+                href={whatsappUrl}
                 rel="noopener noreferrer"
                 target="_blank"
               >
@@ -78,7 +94,7 @@ export function Footer({ lang, onNavigate, onOpenLegal }: FooterProps) {
               <a
                 aria-label="Email"
                 className="w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-white/10 hover:bg-secondary flex items-center justify-center text-on-primary transition-colors"
-                href="mailto:info@gogreen-ye.com"
+                href={`mailto:${emailDisplay}`}
               >
                 <span className="material-symbols-outlined text-lg">mail</span>
               </a>
@@ -114,13 +130,13 @@ export function Footer({ lang, onNavigate, onOpenLegal }: FooterProps) {
               {copy.branchTitle}
             </h4>
             <div className="text-xs font-body-sm text-primary-fixed/90 space-y-2 leading-relaxed">
-              <div>{copy.branchAddress}</div>
+              <div>{branchAddress}</div>
               <a
-                href={SOCIAL_LINKS.phoneHref}
+                href={phoneHref}
                 className={`${lang === 'ar' ? 'text-right' : 'text-left'} block hover:text-secondary-fixed transition-colors tabular-nums`}
                 dir="ltr"
               >
-                {SOCIAL_LINKS.phoneDisplay}
+                {phoneDisplay}
               </a>
               <div>{copy.branchHours}</div>
             </div>
@@ -147,7 +163,7 @@ export function Footer({ lang, onNavigate, onOpenLegal }: FooterProps) {
               {copy.terms}
             </button>
             <span aria-hidden="true">·</span>
-            <span>{copy.tagline}</span>
+            <span>{footerTagline}</span>
           </div>
         </div>
       </div>

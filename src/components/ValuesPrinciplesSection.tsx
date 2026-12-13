@@ -1,15 +1,54 @@
 import { CORE_VALUES, GUIDING_PRINCIPLES, Language, UI_COPY } from '../data/content';
+import type { ApiListItem } from '../services/api';
 
 interface ValuesPrinciplesSectionProps {
   lang: Language;
+  values?: ApiListItem[];
+  principles?: ApiListItem[];
 }
 
-export function ValuesPrinciplesSection({ lang }: ValuesPrinciplesSectionProps) {
+export function ValuesPrinciplesSection({
+  lang,
+  values,
+  principles,
+}: ValuesPrinciplesSectionProps) {
   const copy = UI_COPY[lang].valuesSection;
+
+  const valueCards =
+    values && values.length > 0
+      ? [...values]
+          .sort((a, b) => a.order - b.order)
+          .map((item, idx) => ({
+            key: String(item.id),
+            icon: CORE_VALUES[idx]?.icon ?? 'eco',
+            title: item.title || item.text,
+            text: item.title ? item.text : '',
+          }))
+      : CORE_VALUES.map((val) => ({
+          key: val.labelEn,
+          icon: val.icon,
+          title: lang === 'ar' ? val.labelAr : val.labelEn,
+          text: '',
+        }));
+
+  const principleCards =
+    principles && principles.length > 0
+      ? [...principles]
+          .sort((a, b) => a.order - b.order)
+          .map((item) => ({
+            key: String(item.id),
+            title: item.title || item.text,
+            text: item.title ? item.text : '',
+          }))
+      : GUIDING_PRINCIPLES.map((principle) => ({
+          key: principle.labelEn,
+          title: lang === 'ar' ? principle.labelAr : principle.labelEn,
+          text: '',
+        }));
 
   return (
     <section
-      className="py-12 sm:py-16 lg:py-24 bg-surface-container-low/60 border-b border-outline-variant/25"
+      className="py-12 sm:py-16 lg:py-24 bg-surface-container-low/60 border-b border-outline-variant/25 scroll-mt-16 sm:scroll-mt-20"
       id="values-principles"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-margin">
@@ -35,17 +74,22 @@ export function ValuesPrinciplesSection({ lang }: ValuesPrinciplesSectionProps) 
               </h3>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {CORE_VALUES.map((val) => (
+              {valueCards.map((val) => (
                 <div
-                  key={val.labelEn}
-                  className="flex items-center gap-3 p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/20"
+                  key={val.key}
+                  className="flex items-start gap-3 p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/20"
                 >
-                  <span className="material-symbols-outlined text-secondary text-xl shrink-0">
+                  <span className="material-symbols-outlined text-secondary text-xl shrink-0 mt-0.5">
                     {val.icon}
                   </span>
-                  <span className="font-label-lg text-primary">
-                    {lang === 'ar' ? val.labelAr : val.labelEn}
-                  </span>
+                  <div className="min-w-0">
+                    <div className="font-label-lg text-primary font-semibold">{val.title}</div>
+                    {val.text && (
+                      <p className="text-xs font-body-sm text-on-surface-variant mt-1 leading-relaxed">
+                        {val.text}
+                      </p>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -62,17 +106,24 @@ export function ValuesPrinciplesSection({ lang }: ValuesPrinciplesSectionProps) 
               </h3>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {GUIDING_PRINCIPLES.map((principle) => (
+              {principleCards.map((principle) => (
                 <div
-                  key={principle.labelEn}
-                  className="flex items-center gap-3 p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/20"
+                  key={principle.key}
+                  className="flex items-start gap-3 p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/20"
                 >
-                  <span className="material-symbols-outlined text-secondary text-xl shrink-0">
+                  <span className="material-symbols-outlined text-secondary text-xl shrink-0 mt-0.5">
                     check_circle
                   </span>
-                  <span className="font-label-lg text-primary text-sm">
-                    {lang === 'ar' ? principle.labelAr : principle.labelEn}
-                  </span>
+                  <div className="min-w-0">
+                    <div className="font-label-lg text-primary text-sm font-semibold">
+                      {principle.title}
+                    </div>
+                    {principle.text && (
+                      <p className="text-xs font-body-sm text-on-surface-variant mt-1 leading-relaxed">
+                        {principle.text}
+                      </p>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>

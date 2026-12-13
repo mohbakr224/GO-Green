@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Language, SOCIAL_LINKS, STITCH_LOGO_URL, UI_COPY } from '../data/content';
+import type { SiteSettings } from '../services/api';
 
 interface HeaderProps {
   lang: Language;
   onToggleLang: () => void;
   activeSection: string;
   onNavigate: (sectionId: string) => void;
+  siteSettings?: SiteSettings | null;
 }
 
 export function GoGreenLogo({ inverted = false }: { inverted?: boolean }) {
@@ -45,9 +47,20 @@ export function GoGreenLogo({ inverted = false }: { inverted?: boolean }) {
   );
 }
 
-export function Header({ lang, onToggleLang, activeSection, onNavigate }: HeaderProps) {
+export function Header({
+  lang,
+  onToggleLang,
+  activeSection,
+  onNavigate,
+  siteSettings,
+}: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const copy = UI_COPY[lang];
+  const phoneDisplay = siteSettings?.whatsapp || SOCIAL_LINKS.phoneDisplay;
+  const phoneHref = siteSettings?.whatsapp
+    ? `tel:${siteSettings.whatsapp}`
+    : SOCIAL_LINKS.phoneHref;
+  const locationDisplay = siteSettings?.address || copy.locationShort;
 
   const navItems = [
     { id: 'hero', label: copy.nav.home },
@@ -79,25 +92,28 @@ export function Header({ lang, onToggleLang, activeSection, onNavigate }: Header
           <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-3 sm:gap-4 font-label-md shrink-0">
             <a
               className="flex items-center gap-1.5 hover:text-secondary-fixed transition-colors whitespace-nowrap py-0.5"
-              href={SOCIAL_LINKS.phoneHref}
+              href={phoneHref}
             >
               <span className="material-symbols-outlined text-[15px] sm:text-[16px]">call</span>
-              <span dir="ltr">{SOCIAL_LINKS.phoneDisplay}</span>
+              <span dir="ltr">{phoneDisplay}</span>
             </a>
             <span className="hidden sm:inline text-outline-variant/40" aria-hidden="true">
               |
             </span>
             <span className="flex items-center gap-1 text-primary-fixed whitespace-nowrap">
               <span className="material-symbols-outlined text-[14px]">location_on</span>
-              <span>{copy.locationShort}</span>
+              <span>{locationDisplay}</span>
             </span>
           </div>
         </div>
       </aside>
 
       {/* SHARED TOP APP BAR */}
-      <header className="sticky top-0 z-40 bg-surface-container-lowest/95 backdrop-blur-md border-b border-outline-variant/30 shadow-sm transition-all duration-200">
-        <div className="w-full max-w-7xl mx-auto px-4 sm:px-margin flex justify-between items-center h-14 sm:h-16 gap-3 sm:gap-6">
+      <header
+        id="main-header"
+        className="sticky top-0 z-40 bg-surface-container-lowest/95 backdrop-blur-md border-b border-outline-variant/30 shadow-sm transition-all duration-200"
+      >
+        <div className="w-full max-w-7xl mx-auto px-4 sm:px-margin flex justify-between items-center h-14 sm:h-16 gap-3 sm:gap-4 lg:gap-6">
           {/* Logo Container */}
           <a
             className="text-headline-sm font-headline-sm font-bold text-primary flex items-center gap-space-xs focus-visible:outline-2 focus-visible:outline-secondary rounded-md shrink-0"
@@ -113,7 +129,7 @@ export function Header({ lang, onToggleLang, activeSection, onNavigate }: Header
           {/* Desktop Navigation Links */}
           <nav
             aria-label={lang === 'ar' ? 'التنقل الرئيسي' : 'Main navigation'}
-            className="hidden md:flex items-center gap-6 lg:gap-8"
+            className="hidden md:flex items-center gap-4 lg:gap-7"
           >
             {navItems.map((item) => {
               const isActive = activeSection === item.id;
@@ -125,10 +141,10 @@ export function Header({ lang, onToggleLang, activeSection, onNavigate }: Header
                     e.preventDefault();
                     handleLinkClick(item.id);
                   }}
-                  className={`font-label-lg transition-colors whitespace-nowrap shrink-0 py-1 ${
+                  className={`text-xs lg:text-sm font-label-lg transition-colors whitespace-nowrap shrink-0 py-1.5 ${
                     isActive
                       ? 'text-secondary font-bold border-b-2 border-secondary'
-                      : 'text-on-surface-variant hover:text-primary'
+                      : 'text-on-surface-variant hover:text-primary border-b-2 border-transparent'
                   }`}
                 >
                   {item.label}

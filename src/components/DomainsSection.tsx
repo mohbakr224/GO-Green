@@ -1,15 +1,66 @@
-import { Language, TRAINING_DOMAINS, TrainingDomain, UI_COPY } from '../data/content';
+import {
+  HERO_IMAGE_URL,
+  Language,
+  TRAINING_DOMAINS,
+  TrainingDomain,
+  UI_COPY,
+} from '../data/content';
+import type { ApiProgram, ApiTrainingField } from '../services/api';
 
 interface DomainsSectionProps {
   lang: Language;
+  fields?: ApiTrainingField[];
+  programs: ApiProgram[];
+  programsLoading: boolean;
+  programFilterUpcoming: boolean;
+  programFilterField: string;
+  onChangeProgramFilterUpcoming: (upcoming: boolean) => void;
+  onChangeProgramFilterField: (slug: string) => void;
   onSelectDomain: (domain: TrainingDomain) => void;
+  onEnrollProgram: (program: ApiProgram) => void;
 }
 
-export function DomainsSection({ lang, onSelectDomain }: DomainsSectionProps) {
+export function DomainsSection({
+  lang,
+  fields,
+  programs,
+  programsLoading,
+  programFilterUpcoming,
+  programFilterField,
+  onChangeProgramFilterUpcoming,
+  onChangeProgramFilterField,
+  onSelectDomain,
+  onEnrollProgram,
+}: DomainsSectionProps) {
   const copy = UI_COPY[lang].domainsSection;
 
+  const domainCards: TrainingDomain[] =
+    fields && fields.length > 0
+      ? [...fields]
+          .sort((a, b) => a.order - b.order)
+          .map((apiField, idx) => {
+            const matched =
+              TRAINING_DOMAINS.find((d) => d.id === apiField.slug) ||
+              TRAINING_DOMAINS[idx] ||
+              TRAINING_DOMAINS[0];
+            return {
+              ...matched,
+              id: apiField.slug,
+              value: apiField.slug,
+              titleAr: lang === 'ar' ? apiField.title : matched.titleAr,
+              titleEn: lang === 'en' ? apiField.title : matched.titleEn,
+              subtitleEn: lang === 'ar' ? matched.subtitleEn : matched.titleAr,
+              descriptionAr: lang === 'ar' ? apiField.summary : matched.descriptionAr,
+              descriptionEn: lang === 'en' ? apiField.summary : matched.descriptionEn,
+            };
+          })
+      : TRAINING_DOMAINS;
+
   return (
-    <section className="py-12 sm:py-16 lg:py-24 relative" id="domains">
+    <section
+      className="py-12 sm:py-16 lg:py-24 relative scroll-mt-16 sm:scroll-mt-20"
+      id="domains"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-margin">
         {/* Section Header */}
         <div className="text-center max-w-2xl mx-auto mb-10 sm:mb-14">
@@ -26,8 +77,8 @@ export function DomainsSection({ lang, onSelectDomain }: DomainsSectionProps) {
 
         {/* 7 Domains Responsive Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-          {TRAINING_DOMAINS.map((domain, index) => {
-            const isSeventh = index === 6;
+          {domainCards.map((domain, index) => {
+            const isSeventh = index === 6 && domainCards.length === 7;
             return (
               <button
                 key={domain.id}
@@ -68,6 +119,175 @@ export function DomainsSection({ lang, onSelectDomain }: DomainsSectionProps) {
               </button>
             );
           })}
+        </div>
+
+        {/* Live Scheduled Programs Catalog */}
+        <div className="mt-14 sm:mt-20 pt-10 sm:pt-12 border-t border-outline-variant/25">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+            <div>
+              <h3 className="text-headline-md font-headline-md text-primary">
+                {copy.programsTitle}
+              </h3>
+              <p className="text-body-sm font-body-sm text-on-surface-variant mt-1">
+                {copy.programsSubtitle}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="inline-flex items-center p-1 bg-surface-container rounded-lg border border-outline-variant/30">
+                <button
+                  type="button"
+                  onClick={() => onChangeProgramFilterUpcoming(false)}
+                  className={`px-3 py-1.5 text-xs font-label-md rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                    !programFilterUpcoming
+                      ? 'bg-surface-container-lowest text-primary font-bold shadow-sm'
+                      : 'text-on-surface-variant hover:text-primary'
+                  }`}
+                >
+                  {copy.programsAll}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeProgramFilterUpcoming(true)}
+                  className={`px-3 py-1.5 text-xs font-label-md rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                    programFilterUpcoming
+                      ? 'bg-surface-container-lowest text-primary font-bold shadow-sm'
+                      : 'text-on-surface-variant hover:text-primary'
+                  }`}
+                >
+                  {copy.programsUpcoming}
+                </button>
+              </div>
+
+              <select
+                aria-label={copy.filterAll}
+                value={programFilterField}
+                onChange={(e) => onChangeProgramFilterField(e.target.value)}
+                className="h-9 px-3 text-xs font-label-md bg-surface-container-lowest border border-outline-variant/40 rounded-lg text-primary focus:outline-none focus:border-secondary"
+              >
+                <option value="">{copy.filterAll}</option>
+                {domainCards.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {lang === 'ar' ? d.titleAr : d.titleEn}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {programsLoading ? (
+            <div className="bg-surface-container-lowest rounded-xl border border-outline-variant/30 p-8 text-center text-body-sm font-body-sm text-on-surface-variant">
+              {copy.programsLoading}
+            </div>
+          ) : programs.length === 0 ? (
+            <div className="bg-surface-container-low/70 rounded-xl border border-outline-variant/30 p-6 sm:p-8 text-center max-w-2xl mx-auto">
+              <span className="material-symbols-outlined text-3xl text-secondary mb-2 block">
+                event_upcoming
+              </span>
+              <p className="text-body-sm font-body-sm text-on-surface-variant leading-relaxed">
+                {copy.programsEmpty}
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {programs.map((prog) => {
+                const fieldMeta = domainCards.find((d) => d.id === prog.field);
+                return (
+                  <div
+                    key={prog.id}
+                    className="bg-surface-container-lowest rounded-xl border border-outline-variant/30 custom-shadow overflow-hidden flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="h-44 w-full bg-surface-container overflow-hidden">
+                        <img
+                          src={prog.image ?? HERO_IMAGE_URL}
+                          alt={prog.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <div className="p-5 space-y-3">
+                        <div className="flex items-center gap-2 text-xs text-secondary font-label-md">
+                          <span>
+                            {fieldMeta
+                              ? lang === 'ar'
+                                ? fieldMeta.titleAr
+                                : fieldMeta.titleEn
+                              : prog.field}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{prog.mode_label}</span>
+                        </div>
+                        <h4 className="text-headline-sm font-headline-sm text-primary">
+                          {prog.title}
+                        </h4>
+                        <p className="text-body-sm font-body-sm text-on-surface-variant line-clamp-3">
+                          {prog.description}
+                        </p>
+
+                        <div className="pt-2 space-y-1 text-xs font-body-sm text-on-surface-variant">
+                          {prog.trainer && (
+                            <div>
+                              <strong className="text-primary">{copy.trainerLabel}</strong>{' '}
+                              {prog.trainer}
+                            </div>
+                          )}
+                          {prog.start_date && (
+                            <div className="tabular-nums">
+                              <strong className="text-primary">{copy.startDateLabel}</strong>{' '}
+                              {prog.start_date}
+                            </div>
+                          )}
+                          {prog.duration && (
+                            <div>
+                              <strong className="text-primary">{copy.durationLabel}</strong>{' '}
+                              {prog.duration}
+                            </div>
+                          )}
+                          {prog.location && (
+                            <div>
+                              <strong className="text-primary">{copy.locationLabel}</strong>{' '}
+                              {prog.location}
+                            </div>
+                          )}
+                          <div className="tabular-nums">
+                            <strong className="text-primary">{copy.priceLabel}</strong>{' '}
+                            {prog.price !== null && prog.price !== ''
+                              ? prog.price
+                              : copy.freeLabel}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="p-5 pt-0">
+                      <button
+                        type="button"
+                        disabled={!prog.registration_open}
+                        onClick={() => onEnrollProgram(prog)}
+                        className={`w-full min-h-[44px] rounded-lg font-label-lg text-xs transition-colors flex items-center justify-center gap-2 ${
+                          prog.registration_open
+                            ? 'bg-primary-container hover:bg-primary text-on-primary cursor-pointer'
+                            : 'bg-surface-container text-outline cursor-not-allowed'
+                        }`}
+                      >
+                        <span>
+                          {prog.registration_open
+                            ? copy.enrollProgram
+                            : copy.registrationClosedLabel}
+                        </span>
+                        {prog.registration_open && (
+                          <span className="material-symbols-outlined text-[16px]">
+                            {lang === 'ar' ? 'arrow_back' : 'arrow_forward'}
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </section>

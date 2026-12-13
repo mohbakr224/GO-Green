@@ -1,15 +1,44 @@
 import { Language, OBJECTIVES, UI_COPY } from '../data/content';
+import type { ApiListItem } from '../services/api';
 
 interface ObjectivesSectionProps {
   lang: Language;
+  items?: ApiListItem[];
 }
 
-export function ObjectivesSection({ lang }: ObjectivesSectionProps) {
+function toArabicIndicDigits(num: number): string {
+  const digits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+  return String(num)
+    .split('')
+    .map((d) => digits[Number(d)] ?? d)
+    .join('');
+}
+
+export function ObjectivesSection({ lang, items }: ObjectivesSectionProps) {
   const copy = UI_COPY[lang].objectivesSection;
+
+  const sortedItems =
+    items && items.length > 0
+      ? [...items]
+          .sort((a, b) => a.order - b.order)
+          .map((item, idx) => ({
+            key: String(item.id),
+            numAr: toArabicIndicDigits(item.order || idx + 1),
+            numEn: String(item.order || idx + 1).padStart(2, '0'),
+            text: item.text || item.title,
+            highlight: idx === items.length - 1 && items.length % 4 === 3,
+          }))
+      : OBJECTIVES.map((obj) => ({
+          key: obj.numEn,
+          numAr: obj.numAr,
+          numEn: obj.numEn,
+          text: lang === 'ar' ? obj.titleAr : obj.titleEn,
+          highlight: obj.highlight,
+        }));
 
   return (
     <section
-      className="py-12 sm:py-16 bg-surface-container-lowest border-y border-outline-variant/30"
+      className="py-12 sm:py-16 bg-surface-container-lowest border-y border-outline-variant/30 scroll-mt-16 sm:scroll-mt-20"
       id="objectives"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-margin">
@@ -24,10 +53,10 @@ export function ObjectivesSection({ lang }: ObjectivesSectionProps) {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
-          {OBJECTIVES.map((obj) => (
+          {sortedItems.map((obj) => (
             <div
-              key={obj.numEn}
-              className={`bg-surface-container-low p-4 sm:p-5 rounded-xl border border-outline-variant/20 flex items-center gap-3.5 sm:gap-4 hover:border-secondary transition-colors ${
+              key={obj.key}
+              className={`bg-surface-container-low p-4 sm:p-5 rounded-xl border border-outline-variant/20 flex items-start gap-3.5 sm:gap-4 hover:border-secondary transition-colors ${
                 obj.highlight ? 'sm:col-span-2 lg:col-span-2' : ''
               }`}
             >
@@ -40,8 +69,8 @@ export function ObjectivesSection({ lang }: ObjectivesSectionProps) {
               >
                 {lang === 'ar' ? obj.numAr : obj.numEn}
               </div>
-              <h3 className="text-headline-sm font-headline-sm text-primary text-base">
-                {lang === 'ar' ? obj.titleAr : obj.titleEn}
+              <h3 className="text-body-md font-headline-sm text-primary font-semibold leading-snug pt-1">
+                {obj.text}
               </h3>
             </div>
           ))}

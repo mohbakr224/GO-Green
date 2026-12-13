@@ -1,17 +1,33 @@
 import { useState } from 'react';
-import { FALLBACK_HERO_URL, Language, STITCH_HERO_URL, UI_COPY } from '../data/content';
+import { HERO_IMAGE_URL, Language, UI_COPY } from '../data/content';
+import type { SiteResponse } from '../services/api';
 
 interface HeroSectionProps {
   lang: Language;
   onNavigate: (sectionId: string) => void;
+  siteData?: SiteResponse | null;
 }
 
-export function HeroSection({ lang, onNavigate }: HeroSectionProps) {
-  const [heroSrc, setHeroSrc] = useState(STITCH_HERO_URL);
+export function HeroSection({ lang, onNavigate, siteData }: HeroSectionProps) {
+  const [imgError, setImgError] = useState(false);
   const copy = UI_COPY[lang].hero;
 
+  const heroSection = siteData?.sections?.hero;
+  const aboutSection = siteData?.sections?.about;
+  const heroImageUrl = heroSection?.image || HERO_IMAGE_URL;
+
+  const aboutParagraphs = aboutSection?.body
+    ? aboutSection.body.split(/\n\s*\n/).filter(Boolean)
+    : [];
+  const subtitleText = aboutParagraphs[0] || copy.subtitle;
+  const quoteText = aboutParagraphs[2] || copy.quote;
+  const kickerText = heroSection?.title || copy.kicker;
+
   return (
-    <section className="relative pt-6 pb-12 sm:pt-10 sm:pb-16 lg:pt-16 lg:pb-24 overflow-hidden" id="hero">
+    <section
+      className="relative pt-6 pb-12 sm:pt-10 sm:pb-16 lg:pt-16 lg:pb-24 overflow-hidden"
+      id="hero"
+    >
       {/* Atmospheric Ambient Gradient Drops */}
       <div className="absolute -top-32 right-1/4 w-96 h-96 bg-secondary-fixed/20 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute top-1/2 left-0 w-80 h-80 bg-primary-fixed/25 rounded-full blur-3xl pointer-events-none" />
@@ -23,7 +39,7 @@ export function HeroSection({ lang, onNavigate }: HeroSectionProps) {
             {/* Clean Kicker */}
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-secondary-fixed/35 border border-secondary/20 text-primary text-xs font-label-md">
               <span className="material-symbols-outlined text-secondary text-[16px]">eco</span>
-              <span>{copy.kicker}</span>
+              <span>{kickerText}</span>
             </div>
 
             {/* Headline */}
@@ -34,7 +50,7 @@ export function HeroSection({ lang, onNavigate }: HeroSectionProps) {
 
             {/* Subtitle */}
             <p className="text-body-lg font-body-lg text-on-surface-variant max-w-2xl leading-relaxed">
-              {copy.subtitle}
+              {subtitleText}
             </p>
 
             {/* Philosophy Callout */}
@@ -43,7 +59,7 @@ export function HeroSection({ lang, onNavigate }: HeroSectionProps) {
                 lang === 'ar' ? 'text-right' : 'text-left'
               }`}
             >
-              {copy.quote}
+              {quoteText}
             </p>
 
             {/* CTAs */}
@@ -78,21 +94,27 @@ export function HeroSection({ lang, onNavigate }: HeroSectionProps) {
           {/* Hero Visual Column (5 Cols on desktop) */}
           <div className="lg:col-span-5 relative">
             <div className="relative mx-auto rounded-2xl overflow-hidden border border-outline-variant/40 custom-shadow-lg group bg-primary-container">
-              <img
-                src={heroSrc}
-                alt={
-                  lang === 'ar'
-                    ? 'GO GREEN التدريب وتنمية المهارات الخضراء'
-                    : 'GO GREEN Green Skills Training and Sustainability Workshop'
-                }
-                referrerPolicy="no-referrer"
-                onError={() => {
-                  if (heroSrc !== FALLBACK_HERO_URL) {
-                    setHeroSrc(FALLBACK_HERO_URL);
+              {imgError ? (
+                <div className="w-full h-[280px] sm:h-[360px] lg:h-[440px] bg-gradient-to-br from-primary via-primary-container to-secondary flex flex-col items-center justify-center p-6 text-center text-on-primary">
+                  <span className="material-symbols-outlined text-6xl text-secondary-fixed mb-3">
+                    eco
+                  </span>
+                  <div className="font-headline-sm text-lg">{copy.badgeBottomTitle}</div>
+                </div>
+              ) : (
+                <img
+                  src={heroImageUrl}
+                  alt={
+                    heroSection?.title ||
+                    (lang === 'ar'
+                      ? 'GO GREEN – ورشة عمل وتدريب المهارات الخضراء في صنعاء، اليمن'
+                      : 'GO GREEN – Green Skills Training Workshop in Sana\'a, Yemen')
                   }
-                }}
-                className="w-full h-[280px] sm:h-[360px] lg:h-[440px] object-cover object-center group-hover:scale-105 transition-transform duration-700 ease-out"
-              />
+                  referrerPolicy="no-referrer"
+                  onError={() => setImgError(true)}
+                  className="w-full h-[280px] sm:h-[360px] lg:h-[440px] object-cover object-center group-hover:scale-105 transition-transform duration-700 ease-out"
+                />
+              )}
               {/* Inner Gradient Protective Vignette */}
               <div className="absolute inset-0 bg-gradient-to-t from-primary/80 via-transparent to-transparent pointer-events-none" />
 
@@ -102,7 +124,9 @@ export function HeroSection({ lang, onNavigate }: HeroSectionProps) {
                   lang === 'ar' ? 'right-3 sm:right-4' : 'left-3 sm:left-4'
                 } bg-surface-container-lowest/90 backdrop-blur-md py-1.5 sm:py-2 px-3 sm:px-3.5 rounded-lg border border-white/40 shadow-sm flex items-center gap-2`}
               >
-                <span className="material-symbols-outlined text-secondary text-lg sm:text-xl">school</span>
+                <span className="material-symbols-outlined text-secondary text-lg sm:text-xl">
+                  school
+                </span>
                 <div>
                   <div className="text-[10px] text-outline font-label-sm">{copy.badgeTopLabel}</div>
                   <div className="text-xs font-label-lg font-bold text-primary">

@@ -1,14 +1,30 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Language, TrainingDomain, UI_COPY } from '../data/content';
+import {
+  ApiProgram,
+  ApiTrainingField,
+  fetchFieldDetail,
+  fetchPrograms,
+} from '../services/api';
 
 interface DomainModalProps {
   domain: TrainingDomain | null;
   lang: Language;
   onClose: () => void;
   onEnroll: (domainValue: string) => void;
+  onEnrollProgram: (program: ApiProgram) => void;
 }
 
-export function DomainModal({ domain, lang, onClose, onEnroll }: DomainModalProps) {
+export function DomainModal({
+  domain,
+  lang,
+  onClose,
+  onEnroll,
+  onEnrollProgram,
+}: DomainModalProps) {
+  const [liveField, setLiveField] = useState<ApiTrainingField | null>(null);
+  const [fieldPrograms, setFieldPrograms] = useState<ApiProgram[]>([]);
+
   useEffect(() => {
     if (!domain) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -18,9 +34,35 @@ export function DomainModal({ domain, lang, onClose, onEnroll }: DomainModalProp
     return () => window.removeEventListener('keydown', handleKey);
   }, [domain, onClose]);
 
+  useEffect(() => {
+    if (!domain) {
+      setLiveField(null);
+      setFieldPrograms([]);
+      return;
+    }
+
+    let cancelled = false;
+    Promise.allSettled([
+      fetchFieldDetail(domain.id, lang),
+      fetchPrograms(lang, { field: domain.id }),
+    ]).then(([fieldRes, progRes]) => {
+      if (cancelled) return;
+      if (fieldRes.status === 'fulfilled') setLiveField(fieldRes.value);
+      if (progRes.status === 'fulfilled') setFieldPrograms(progRes.value);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [domain, lang]);
+
   if (!domain) return null;
   const copy = UI_COPY[lang].modal;
   const modules = lang === 'ar' ? domain.modulesAr : domain.modulesEn;
+
+  const titleText = liveField?.title || (lang === 'ar' ? domain.titleAr : domain.titleEn);
+  const summaryText =
+    liveField?.summary || (lang === 'ar' ? domain.descriptionAr : domain.descriptionEn);
 
   return (
     <div
@@ -41,7 +83,7 @@ export function DomainModal({ domain, lang, onClose, onEnroll }: DomainModalProp
             </div>
             <div>
               <h3 id="domain-modal-title" className="text-headline-sm font-headline-sm text-primary">
-                {lang === 'ar' ? domain.titleAr : domain.titleEn}
+                {titleText}
               </h3>
               <p className="text-xs font-label-sm text-secondary font-bold">
                 {lang === 'ar' ? domain.subtitleEn : domain.titleAr}
@@ -53,14 +95,14 @@ export function DomainModal({ domain, lang, onClose, onEnroll }: DomainModalProp
             type="button"
             onClick={onClose}
             aria-label={copy.close}
-            className="p-2 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors cursor-pointer"
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors cursor-pointer"
           >
             <span className="material-symbols-outlined text-xl">close</span>
           </button>
         </div>
 
         <p className="text-body-md font-body-md text-on-surface-variant leading-relaxed">
-          {lang === 'ar' ? domain.descriptionAr : domain.descriptionEn}
+          {summaryText}
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-surface-container-low rounded-xl p-4 border border-outline-variant/25">
@@ -94,6 +136,40 @@ export function DomainModal({ domain, lang, onClose, onEnroll }: DomainModalProp
             ))}
           </ul>
         </div>
+
+        {fieldPrograms.length > 0 && (
+          <div className="space-y-2.5 pt-2 border-t border-outline-variant/20">
+            <h4 className="text-xs font-label-lg font-bold text-primary">
+              {UI_COPY[lang].domainsSection.programsTitle}
+            </h4>
+            <div className="space-y-2">
+              {fieldPrograms.map((prog) => (
+                <div
+                  key={prog.id}
+                  className="flex items-center justify-between gap-3 p-3 rounded-xl bg-surface-container-low border border-outline-variant/25"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-label-lg font-bold text-primary truncate">
+                      {prog.title}
+                    </div>
+                    <div className="text-[11px] text-on-surface-variant">
+                      {prog.duration} · {prog.mode_label}
+                    </div>
+                  </div>
+                  {prog.registration_open && (
+                    <button
+                      type="button"
+                      onClick={() => onEnrollProgram(prog)}
+                      className="px-3 py-1.5 rounded-lg bg-secondary text-on-secondary text-xs font-label-md shrink-0 cursor-pointer hover:bg-primary transition-colors"
+                    >
+                      {UI_COPY[lang].domainsSection.enrollProgram}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3 pt-2 border-t border-outline-variant/20">
           <button

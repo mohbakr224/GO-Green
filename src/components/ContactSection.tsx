@@ -1,29 +1,59 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Language, SOCIAL_LINKS, TRAINING_DOMAINS, UI_COPY } from '../data/content';
+import {
+  ApiProgram,
+  ApiTrainingField,
+  SiteSettings,
+  submitContact,
+  submitRegistration,
+} from '../services/api';
 
 interface ContactSectionProps {
   lang: Language;
   selectedDomainValue: string;
   onChangeDomainValue: (val: string) => void;
+  selectedProgramId: number | null;
+  onChangeProgramId: (id: number | null) => void;
+  fields?: ApiTrainingField[];
+  programs: ApiProgram[];
+  siteSettings?: SiteSettings | null;
 }
 
 export function ContactSection({
   lang,
   selectedDomainValue,
   onChangeDomainValue,
+  selectedProgramId,
+  onChangeProgramId,
+  fields,
+  programs,
+  siteSettings,
 }: ContactSectionProps) {
   const copy = UI_COPY[lang].contactSection;
 
+  const openPrograms = programs.filter((p) => p.registration_open);
+  const [requestMode, setRequestMode] = useState<'contact' | 'registration'>('contact');
   const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [locationArea, setLocationArea] = useState('');
   const [userMessage, setUserMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [submittedRecord, setSubmittedRecord] = useState<{
     name: string;
+    email: string;
     phone: string;
-    domainTitle: string;
+    targetTitle: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (selectedProgramId !== null) {
+      setRequestMode('registration');
+      setSubmittedRecord(null);
+      setErrorMsg('');
+    }
+  }, [selectedProgramId]);
 
   useEffect(() => {
     if (selectedDomainValue) {
@@ -32,37 +62,125 @@ export function ContactSection({
     }
   }, [selectedDomainValue]);
 
-  const handleSubmit = (e: FormEvent) => {
+  const fieldOptions =
+    fields && fields.length > 0
+      ? [...fields]
+          .sort((a, b) => a.order - b.order)
+          .map((f) => ({ value: f.slug, label: f.title }))
+      : TRAINING_DOMAINS.map((d) => ({
+          value: d.value,
+          label: lang === 'ar' ? d.titleAr : d.titleEn,
+        }));
+
+  const whatsappUrl = siteSettings?.whatsapp
+    ? `https://wa.me/${siteSettings.whatsapp.replace(/[^\d]/g, '')}`
+    : SOCIAL_LINKS.whatsapp;
+  const phoneDisplay = siteSettings?.whatsapp || SOCIAL_LINKS.phoneDisplay;
+  const phoneHref = siteSettings?.whatsapp
+    ? `tel:${siteSettings.whatsapp}`
+    : SOCIAL_LINKS.phoneHref;
+  const linkedinUrl = siteSettings?.linkedin || SOCIAL_LINKS.linkedin;
+  const instagramUrl = siteSettings?.instagram || SOCIAL_LINKS.instagram;
+  const facebookUrl = siteSettings?.facebook || SOCIAL_LINKS.facebook;
+  const emailDisplay = siteSettings?.email || 'info@gogreen-ye.com';
+  const addressDisplay = siteSettings?.address || copy.addressValue;
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const cleanedPhone = phoneNumber.replace(/[\s\-()]/g, '');
-    if (!fullName.trim() || cleanedPhone.length < 7 || !selectedDomainValue) {
+    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+
+    if (!fullName.trim() || !emailValid || cleanedPhone.length < 7) {
       setErrorMsg(copy.validationError);
       return;
     }
 
-    const domainObj = TRAINING_DOMAINS.find((d) => d.value === selectedDomainValue);
-    const domainTitle = domainObj
-      ? lang === 'ar'
-        ? domainObj.titleAr
-        : domainObj.titleEn
-      : selectedDomainValue;
+    if (requestMode === 'registration') {
+      if (!selectedProgramId) {
+        setErrorMsg(copy.validationError);
+        return;
+      }
+    } else {
+      if (!selectedDomainValue && !userMessage.trim()) {
+        setErrorMsg(copy.validationError);
+        return;
+      }
+    }
 
+    setSubmitting(true);
     setErrorMsg('');
-    setSubmittedRecord({
-      name: fullName.trim(),
-      phone: phoneNumber.trim(),
-      domainTitle,
-    });
 
-    setFullName('');
-    setPhoneNumber('');
-    setLocationArea('');
-    setUserMessage('');
-    onChangeDomainValue('');
+    try {
+      if (requestMode === 'registration' && selectedProgramId) {
+        const chosenProg = openPrograms.find((p) => p.id === selectedProgramId);
+        await submitRegistration(
+          {
+            program: selectedProgramId,
+            name: fullName.trim(),
+            email: email.trim(),
+            phone: phoneNumber.trim(),
+            notes: [locationArea.trim(), userMessage.trim()].filter(Boolean).join(' — '),
+          },
+          lang
+        );
+
+        setSubmittedRecord({
+          name: fullName.trim(),
+          email: email.trim(),
+          phone: phoneNumber.trim(),
+          targetTitle: chosenProg?.title || `#${selectedProgramId}`,
+        });
+      } else {
+        const domainObj = fieldOptions.find((d) => d.value === selectedDomainValue);
+        const domainTitle = domainObj?.label || selectedDomainValue;
+
+        const composedMessage = [
+          domainTitle ? `${copy.domainLabel.replace(' *', '')}: ${domainTitle}` : '',
+          locationArea.trim()
+            ? `${copy.locationLabel}: ${locationArea.trim()}`
+            : '',
+          userMessage.trim(),
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        await submitContact(
+          {
+            name: fullName.trim(),
+            email: email.trim(),
+            phone: phoneNumber.trim(),
+            message: composedMessage || domainTitle,
+          },
+          lang
+        );
+
+        setSubmittedRecord({
+          name: fullName.trim(),
+          email: email.trim(),
+          phone: phoneNumber.trim(),
+          targetTitle: domainTitle || copy.generalInquiryType,
+        });
+      }
+
+      setFullName('');
+      setEmail('');
+      setPhoneNumber('');
+      setLocationArea('');
+      setUserMessage('');
+      onChangeDomainValue('');
+      onChangeProgramId(null);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : copy.validationError);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
-    <section className="py-12 sm:py-16 lg:py-24 relative" id="contact">
+    <section
+      className="py-12 sm:py-16 lg:py-24 relative scroll-mt-16 sm:scroll-mt-20"
+      id="contact"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-margin">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
           {/* Contact Information & Location */}
@@ -87,7 +205,7 @@ export function ContactSection({
                     {copy.addressLabel}
                   </div>
                   <div className="text-xs font-body-sm text-on-surface-variant mt-0.5">
-                    {copy.addressValue}
+                    {addressDisplay}
                   </div>
                 </div>
               </div>
@@ -101,11 +219,11 @@ export function ContactSection({
                     {copy.phoneLabel}
                   </div>
                   <a
-                    href={SOCIAL_LINKS.phoneHref}
+                    href={phoneHref}
                     className="text-xs font-body-sm text-on-surface-variant hover:text-secondary transition-colors mt-0.5 block tabular-nums"
                     dir="ltr"
                   >
-                    {SOCIAL_LINKS.phoneDisplay}
+                    {phoneDisplay}
                   </a>
                 </div>
               </div>
@@ -119,11 +237,11 @@ export function ContactSection({
                     {copy.emailLabel}
                   </div>
                   <a
-                    href="mailto:info@gogreen-ye.com"
+                    href={`mailto:${emailDisplay}`}
                     className="text-xs font-body-sm text-on-surface-variant hover:text-secondary transition-colors mt-0.5 block"
                     dir="ltr"
                   >
-                    info@gogreen-ye.com
+                    {emailDisplay}
                   </a>
                 </div>
               </div>
@@ -147,7 +265,7 @@ export function ContactSection({
             <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5 pt-2">
               <a
                 className="inline-flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 min-h-[44px] py-2.5 rounded-lg bg-secondary-fixed/40 text-primary hover:bg-secondary-fixed/60 font-label-md text-xs transition-colors font-bold whitespace-nowrap"
-                href={SOCIAL_LINKS.whatsapp}
+                href={whatsappUrl}
                 rel="noopener noreferrer"
                 target="_blank"
               >
@@ -156,7 +274,7 @@ export function ContactSection({
               </a>
               <a
                 className="inline-flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 min-h-[44px] py-2.5 rounded-lg bg-[#0A66C2]/10 text-[#0A66C2] hover:bg-[#0A66C2]/20 font-label-md text-xs transition-colors whitespace-nowrap"
-                href={SOCIAL_LINKS.linkedin}
+                href={linkedinUrl}
                 rel="noopener noreferrer"
                 target="_blank"
               >
@@ -167,7 +285,7 @@ export function ContactSection({
               </a>
               <a
                 className="inline-flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 min-h-[44px] py-2.5 rounded-lg bg-[#E4405F]/10 text-[#C13584] hover:bg-[#E4405F]/20 font-label-md text-xs transition-colors whitespace-nowrap"
-                href={SOCIAL_LINKS.instagram}
+                href={instagramUrl}
                 rel="noopener noreferrer"
                 target="_blank"
               >
@@ -178,7 +296,7 @@ export function ContactSection({
               </a>
               <a
                 className="inline-flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 min-h-[44px] py-2.5 rounded-lg bg-[#1877F2]/10 text-[#1877F2] hover:bg-[#1877F2]/20 font-label-md text-xs transition-colors whitespace-nowrap"
-                href={SOCIAL_LINKS.facebook}
+                href={facebookUrl}
                 rel="noopener noreferrer"
                 target="_blank"
               >
@@ -190,7 +308,7 @@ export function ContactSection({
             </div>
           </div>
 
-          {/* Contact Form Box */}
+          {/* Contact / Registration Form Box */}
           <div className="lg:col-span-7 bg-surface-container-lowest p-5 sm:p-8 rounded-2xl border border-outline-variant/35 custom-shadow-lg">
             <div className="mb-6">
               <h3 className="text-headline-sm font-headline-sm text-primary">
@@ -224,12 +342,16 @@ export function ContactSection({
                     {submittedRecord.name}
                   </div>
                   <div>
+                    <strong className="text-primary">{copy.emailFieldLabel.replace(' *', '')}:</strong>{' '}
+                    <span dir="ltr">{submittedRecord.email}</span>
+                  </div>
+                  <div>
                     <strong className="text-primary">{copy.phoneFieldLabel.replace(' *', '')}:</strong>{' '}
                     <span dir="ltr">{submittedRecord.phone}</span>
                   </div>
                   <div>
                     <strong className="text-primary">{copy.domainLabel.replace(' *', '')}:</strong>{' '}
-                    {submittedRecord.domainTitle}
+                    {submittedRecord.targetTitle}
                   </div>
                 </div>
 
@@ -244,6 +366,38 @@ export function ContactSection({
               </div>
             ) : (
               <form className="space-y-4" id="leadForm" onSubmit={handleSubmit} noValidate>
+                {openPrograms.length > 0 && (
+                  <div>
+                    <span className="block text-xs font-label-lg font-semibold text-primary mb-1.5">
+                      {copy.requestTypeLabel}
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5 p-1 bg-surface-container rounded-lg border border-outline-variant/30">
+                      <button
+                        type="button"
+                        onClick={() => setRequestMode('contact')}
+                        className={`min-h-[40px] px-3 text-xs font-label-md rounded-md transition-colors cursor-pointer ${
+                          requestMode === 'contact'
+                            ? 'bg-surface-container-lowest text-primary font-bold shadow-sm'
+                            : 'text-on-surface-variant hover:text-primary'
+                        }`}
+                      >
+                        {copy.generalInquiryType}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRequestMode('registration')}
+                        className={`min-h-[40px] px-3 text-xs font-label-md rounded-md transition-colors cursor-pointer ${
+                          requestMode === 'registration'
+                            ? 'bg-surface-container-lowest text-primary font-bold shadow-sm'
+                            : 'text-on-surface-variant hover:text-primary'
+                        }`}
+                      >
+                        {copy.programRegistrationType}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {errorMsg && (
                   <div
                     role="alert"
@@ -285,6 +439,39 @@ export function ContactSection({
                     </div>
                   </div>
 
+                  {/* Email */}
+                  <div>
+                    <label
+                      className="block text-xs font-label-lg font-semibold text-primary mb-1.5"
+                      htmlFor="emailAddress"
+                    >
+                      {copy.emailFieldLabel}
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="emailAddress"
+                        type="email"
+                        required
+                        dir="ltr"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder={copy.emailFieldPlaceholder}
+                        className={`w-full h-11 px-3.5 ${
+                          lang === 'ar' ? 'pl-10 text-right' : 'pr-10 text-left'
+                        } text-body-sm bg-surface-container-lowest border border-outline-variant/50 rounded-lg focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/20 transition-all text-on-surface`}
+                      />
+                      <span
+                        className={`material-symbols-outlined absolute ${
+                          lang === 'ar' ? 'left-3' : 'right-3'
+                        } top-2.5 text-outline text-xl pointer-events-none`}
+                      >
+                        mail
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {/* Phone Number */}
                   <div>
                     <label
@@ -315,52 +502,79 @@ export function ContactSection({
                       </span>
                     </div>
                   </div>
+
+                  {/* Program or Training Domain */}
+                  {requestMode === 'registration' && openPrograms.length > 0 ? (
+                    <div>
+                      <label
+                        className="block text-xs font-label-lg font-semibold text-primary mb-1.5"
+                        htmlFor="programSelect"
+                      >
+                        {copy.programSelectLabel}
+                      </label>
+                      <select
+                        id="programSelect"
+                        required
+                        value={selectedProgramId ?? ''}
+                        onChange={(e) =>
+                          onChangeProgramId(e.target.value ? Number(e.target.value) : null)
+                        }
+                        className="w-full h-11 px-3.5 text-body-sm bg-surface-container-lowest border border-outline-variant/50 rounded-lg focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/20 transition-all text-on-surface"
+                      >
+                        <option disabled value="">
+                          {copy.programSelectPlaceholder}
+                        </option>
+                        {openPrograms.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <div>
+                      <label
+                        className="block text-xs font-label-lg font-semibold text-primary mb-1.5"
+                        htmlFor="serviceType"
+                      >
+                        {copy.domainLabel}
+                      </label>
+                      <select
+                        id="serviceType"
+                        required
+                        value={selectedDomainValue}
+                        onChange={(e) => onChangeDomainValue(e.target.value)}
+                        className="w-full h-11 px-3.5 text-body-sm bg-surface-container-lowest border border-outline-variant/50 rounded-lg focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/20 transition-all text-on-surface"
+                      >
+                        <option disabled value="">
+                          {copy.domainPlaceholder}
+                        </option>
+                        {fieldOptions.map((d) => (
+                          <option key={d.value} value={d.value}>
+                            {d.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Training Domain Required */}
-                  <div>
-                    <label
-                      className="block text-xs font-label-lg font-semibold text-primary mb-1.5"
-                      htmlFor="serviceType"
-                    >
-                      {copy.domainLabel}
-                    </label>
-                    <select
-                      id="serviceType"
-                      required
-                      value={selectedDomainValue}
-                      onChange={(e) => onChangeDomainValue(e.target.value)}
-                      className="w-full h-11 px-3.5 text-body-sm bg-surface-container-lowest border border-outline-variant/50 rounded-lg focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/20 transition-all text-on-surface"
-                    >
-                      <option disabled value="">
-                        {copy.domainPlaceholder}
-                      </option>
-                      {TRAINING_DOMAINS.map((d) => (
-                        <option key={d.value} value={d.value}>
-                          {lang === 'ar' ? d.titleAr : d.titleEn}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* City / Location Area */}
-                  <div>
-                    <label
-                      className="block text-xs font-label-lg font-semibold text-primary mb-1.5"
-                      htmlFor="locationArea"
-                    >
-                      {copy.locationLabel}
-                    </label>
-                    <input
-                      id="locationArea"
-                      type="text"
-                      value={locationArea}
-                      onChange={(e) => setLocationArea(e.target.value)}
-                      placeholder={copy.locationPlaceholder}
-                      className="w-full h-11 px-3.5 text-body-sm bg-surface-container-lowest border border-outline-variant/50 rounded-lg focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/20 transition-all text-on-surface"
-                    />
-                  </div>
+                {/* City / Location Area */}
+                <div>
+                  <label
+                    className="block text-xs font-label-lg font-semibold text-primary mb-1.5"
+                    htmlFor="locationArea"
+                  >
+                    {copy.locationLabel}
+                  </label>
+                  <input
+                    id="locationArea"
+                    type="text"
+                    value={locationArea}
+                    onChange={(e) => setLocationArea(e.target.value)}
+                    placeholder={copy.locationPlaceholder}
+                    className="w-full h-11 px-3.5 text-body-sm bg-surface-container-lowest border border-outline-variant/50 rounded-lg focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/20 transition-all text-on-surface"
+                  />
                 </div>
 
                 {/* Message Text */}
@@ -383,9 +597,10 @@ export function ContactSection({
 
                 <button
                   type="submit"
-                  className="w-full h-12 bg-primary-container hover:bg-primary text-on-primary font-label-lg rounded-lg transition-all duration-200 flex items-center justify-center gap-2 shadow-md hover:shadow-lg active:scale-[0.99] cursor-pointer"
+                  disabled={submitting}
+                  className="w-full h-12 bg-primary-container hover:bg-primary disabled:opacity-60 text-on-primary font-label-lg rounded-lg transition-all duration-200 flex items-center justify-center gap-2 shadow-md hover:shadow-lg active:scale-[0.99] cursor-pointer"
                 >
-                  <span>{copy.submitBtn}</span>
+                  <span>{submitting ? copy.submittingBtn : copy.submitBtn}</span>
                   <span className="material-symbols-outlined text-xl">send</span>
                 </button>
 

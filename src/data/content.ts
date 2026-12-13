@@ -2,11 +2,8 @@ export type Language = 'ar' | 'en';
 
 export const STITCH_LOGO_URL = '/assets/aistudio/Go_Green0-01_28e342cb.png';
 
-export const STITCH_HERO_URL =
-  'https://lh3.googleusercontent.com/aida/ALJJyrAqoIHY4L_ykrrs0p9YVQN2iHXQy76vHZN1sf4EGKt6o8WLc4k4oVrpdAINFdhUSyxn6QSSE-CxRqe520hUv6kmndNOKhSimEQsXB6HRtVZYKWa-Aj8E1-CXTTeRiNi0g9GfRSa6gLqW3jyOHbsKnrQQaJXNJSQ3txI89gmC6ePX2LP6H0XJ7IyFQ71XVkiHDQt4mYt-fwHUVBsRYI804O8Gu1NGNpzOEhpM31SHEI';
-
-export const FALLBACK_HERO_URL =
-  '/src/assets/images/hero_green_skills_training_1796646519957.jpg';
+export const HERO_IMAGE_URL =
+  '/src/assets/images/hero_yemen_green_training_1797148539910.jpg';
 
 export const SOCIAL_LINKS = {
   linkedin: 'https://www.linkedin.com/company/go-green-p/',
@@ -62,8 +59,8 @@ export const TRAINING_DOMAINS: TrainingDomain[] = [
     ],
   },
   {
-    id: 'waste-management',
-    value: 'waste-management',
+    id: 'waste-management-circular-economy',
+    value: 'waste-management-circular-economy',
     icon: 'recycling',
     titleAr: 'إدارة النفايات والاقتصاد الدائري',
     titleEn: 'Waste Management & Circular Economy',
@@ -88,8 +85,8 @@ export const TRAINING_DOMAINS: TrainingDomain[] = [
     ],
   },
   {
-    id: 'sustainable-architecture',
-    value: 'sustainable-architecture',
+    id: 'sustainable-architecture-design',
+    value: 'sustainable-architecture-design',
     icon: 'architecture',
     titleAr: 'العمارة والتصميم المستدام',
     titleEn: 'Sustainable Architecture & Design',
@@ -140,8 +137,8 @@ export const TRAINING_DOMAINS: TrainingDomain[] = [
     ],
   },
   {
-    id: 'coffee-innovation',
-    value: 'coffee-innovation',
+    id: 'coffee-product-innovation',
+    value: 'coffee-product-innovation',
     icon: 'coffee',
     titleAr: 'البن والابتكار الإبداعي',
     titleEn: 'Coffee & Product Innovation',
@@ -166,8 +163,8 @@ export const TRAINING_DOMAINS: TrainingDomain[] = [
     ],
   },
   {
-    id: 'green-entrepreneurship',
-    value: 'green-entrepreneurship',
+    id: 'green-entrepreneurship-corporate-sustainability',
+    value: 'green-entrepreneurship-corporate-sustainability',
     icon: 'trending_up',
     titleAr: 'ريادة الأعمال الخضراء واستدامة الشركات والمؤسسات',
     titleEn: 'Green Entrepreneurship & Corporate Sustainability',
@@ -192,8 +189,8 @@ export const TRAINING_DOMAINS: TrainingDomain[] = [
     ],
   },
   {
-    id: 'environmental-content',
-    value: 'environmental-content',
+    id: 'environmental-content-creation',
+    value: 'environmental-content-creation',
     icon: 'campaign',
     titleAr: 'صناعة المحتوى البيئي',
     titleEn: 'Environmental Content Creation',
@@ -296,6 +293,20 @@ export const UI_COPY = {
         'مسارات تدريبية متخصصة تجمع بين المعرفة النظرية والتطبيق العملي لتأهيل الكوادر في مختلف قطاعات الاستدامة.',
       viewDetails: 'استعراض تفاصيل المسار',
       filterAll: 'جميع المجالات',
+      programsTitle: 'البرامج والدورات التدريبية المفتوحة',
+      programsSubtitle: 'تصفح الدورات المجدولة الحالية أو القادمة وسجّل مقعدك مباشرة.',
+      programsAll: 'جميع البرامج',
+      programsUpcoming: 'البرامج القادمة',
+      programsEmpty: 'لا توجد دورات مجدولة مفتوحة للتسجيل حالياً. يمكنك اختيار مجال التدريب وإرسال استفسارك أدناه وسنتواصل معك فور فتح التسجيل.',
+      programsLoading: 'جارٍ تحميل البرامج التدريبية...',
+      enrollProgram: 'سجل في البرنامج',
+      trainerLabel: 'المدرب:',
+      startDateLabel: 'تاريخ البدء:',
+      durationLabel: 'المدة:',
+      locationLabel: 'الموقع:',
+      priceLabel: 'الرسوم:',
+      freeLabel: 'مجاني',
+      registrationClosedLabel: 'التسجيل مغلق',
     },
     objectivesSection: {
       kicker: 'غاياتنا الاستراتيجية',
@@ -329,21 +340,29 @@ export const UI_COPY = {
         'املأ البيانات التالية وسيتواصل معك فريق التدريب خلال 24 ساعة لتزويدك بالتفاصيل والمواعيد.',
       fullNameLabel: 'الاسم الكامل *',
       fullNamePlaceholder: 'مثال: محمد عبدالله الحيمي',
+      emailFieldLabel: 'البريد الإلكتروني *',
+      emailFieldPlaceholder: 'name@example.com',
       phoneFieldLabel: 'رقم الهاتف أو الواتساب *',
       phoneFieldPlaceholder: '77X XXX XXX',
       domainLabel: 'مجال التدريب المطلوب *',
       domainPlaceholder: 'اختر مجال التدريب...',
+      programSelectLabel: 'البرنامج التدريبي المحدد *',
+      programSelectPlaceholder: 'اختر البرنامج التدريبي...',
+      requestTypeLabel: 'نوع الطلب',
+      generalInquiryType: 'استفسار عام / طلب تدريب',
+      programRegistrationType: 'تسجيل في برنامج مفتوح',
       locationLabel: 'المدينة / الجهة (أفراد أو مؤسسات)',
       locationPlaceholder: 'مثال: صنعاء، فرد، شركة، مؤسسة',
-      messageLabel: 'ملاحظات أو استفسارات إضافية',
+      messageLabel: 'ملاحظات أو استفسارات إضافية *',
       messagePlaceholder: 'أخبرنا عن اهتماماتك التدريبية أو أي استفسار آخر...',
       submitBtn: 'إرسال الطلب الآن',
+      submittingBtn: 'جارٍ الإرسال...',
       privacyNote: 'نضمن سرية بياناتك التامة ولا نقوم بمشاركتها مع أي أطراف أخرى.',
       successTitle: 'تم استلام طلبك بنجاح!',
       successBody:
-        'شكراً لتواصلك مع منصة GO GREEN. سيتواصل معك فريق التدريب خلال 24 ساعة لتزويدك بالتفاصيل والمواعيد.',
+        'شكراً لتواصلك مع منصة GO GREEN. تم حفظ طلبك في النظام وسيتواصل معك فريق التدريب خلال 24 ساعة لتزويدك بالتفاصيل والمواعيد.',
       submitAnother: 'إرسال طلب آخر',
-      validationError: 'يرجى تعبئة الحقول المطلوبة بشكل صحيح وإدخال رقم هاتف صالح.',
+      validationError: 'يرجى تعبئة جميع الحقول المطلوبة وإدخال بريد إلكتروني ورقم هاتف صحيحين.',
     },
     footer: {
       summary:
@@ -414,6 +433,20 @@ export const UI_COPY = {
         'Focused learning tracks uniting theoretical foundations with real-world practice across key sustainability sectors.',
       viewDetails: 'View Track Syllabus',
       filterAll: 'All Domains',
+      programsTitle: 'Available & Upcoming Programs',
+      programsSubtitle: 'Browse currently scheduled training cohorts and register your seat directly.',
+      programsAll: 'All Programs',
+      programsUpcoming: 'Upcoming Only',
+      programsEmpty: 'No scheduled cohorts are currently open for registration. Select a training domain and submit an inquiry below to be notified first.',
+      programsLoading: 'Loading training programs...',
+      enrollProgram: 'Register for Program',
+      trainerLabel: 'Trainer:',
+      startDateLabel: 'Start Date:',
+      durationLabel: 'Duration:',
+      locationLabel: 'Location:',
+      priceLabel: 'Fee:',
+      freeLabel: 'Free',
+      registrationClosedLabel: 'Registration Closed',
     },
     objectivesSection: {
       kicker: 'Strategic Goals',
@@ -447,21 +480,29 @@ export const UI_COPY = {
         'Complete the form below and our training coordinators will contact you within 24 hours with schedules and enrollment details.',
       fullNameLabel: 'Full Name *',
       fullNamePlaceholder: 'e.g. Mohammed Abdullah Al-Haimi',
+      emailFieldLabel: 'Email Address *',
+      emailFieldPlaceholder: 'name@example.com',
       phoneFieldLabel: 'Phone or WhatsApp Number *',
       phoneFieldPlaceholder: '77X XXX XXX',
       domainLabel: 'Preferred Training Domain *',
       domainPlaceholder: 'Select a training domain...',
+      programSelectLabel: 'Specific Program *',
+      programSelectPlaceholder: 'Select a training program...',
+      requestTypeLabel: 'Request Type',
+      generalInquiryType: 'General Inquiry / Consultation',
+      programRegistrationType: 'Open Program Registration',
       locationLabel: 'City / Organization (Individual or Corporate)',
       locationPlaceholder: 'e.g. Sana\'a, Individual, Company, NGO',
-      messageLabel: 'Notes or Additional Questions',
+      messageLabel: 'Notes or Additional Questions *',
       messagePlaceholder: 'Tell us about your learning goals or any specific questions...',
       submitBtn: 'Submit Request',
+      submittingBtn: 'Submitting...',
       privacyNote: 'Your information is kept strictly confidential and is never shared with third parties.',
       successTitle: 'Request Received Successfully!',
       successBody:
-        'Thank you for reaching out to GO GREEN. Our training team will contact you within 24 hours with program schedules and next steps.',
+        'Thank you for reaching out to GO GREEN. Your submission has been saved and our training team will contact you within 24 hours.',
       submitAnother: 'Submit Another Request',
-      validationError: 'Please complete all required fields and provide a valid phone number.',
+      validationError: 'Please complete all required fields and provide a valid email and phone number.',
     },
     footer: {
       summary:
