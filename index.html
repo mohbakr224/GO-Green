@@ -26,9 +26,59 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
       rel="stylesheet"
     />
+    <style>
+      html,
+      body,
+      #root {
+        min-height: 100%;
+        margin: 0;
+      }
+
+      body {
+        background: #f7f9ff;
+        color: #181c20;
+      }
+
+      #app-loading {
+        min-height: 100vh;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 1rem;
+        font-family: Arial, sans-serif;
+        color: #414844;
+      }
+
+      #app-loading img {
+        width: 7rem;
+        height: 7rem;
+        object-fit: contain;
+      }
+
+      #app-loading-spinner {
+        width: 1.5rem;
+        height: 1.5rem;
+        border: 3px solid #c1ecd4;
+        border-top-color: #006c48;
+        border-radius: 50%;
+        animation: app-loading-spin 0.8s linear infinite;
+      }
+
+      @keyframes app-loading-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
   </head>
   <body class="bg-background text-on-surface font-body-md antialiased selection:bg-secondary-fixed selection:text-on-secondary-fixed overflow-x-clip">
-    <div id="root"></div>
+    <div id="root">
+      <div id="app-loading" role="status" aria-live="polite">
+        <img src="/assets/aistudio/Go_Green0-01_28e342cb.png" alt="GO GREEN" />
+        <div id="app-loading-spinner" aria-hidden="true"></div>
+        <span>جاري تحميل الموقع...</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
