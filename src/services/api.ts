@@ -114,6 +114,24 @@ async function apiRequest<T>(
   return parsed as T;
 }
 
+async function apiListRequest<T>(path: string, lang: Language): Promise<T[]> {
+  const payload = await apiRequest<unknown>(path, lang);
+  if (Array.isArray(payload)) {
+    return payload as T[];
+  }
+
+  if (payload && typeof payload === 'object') {
+    const record = payload as Record<string, unknown>;
+    for (const key of ['results', 'data', 'items']) {
+      if (Array.isArray(record[key])) {
+        return record[key] as T[];
+      }
+    }
+  }
+
+  throw new Error(`Expected a list response from ${path}`);
+}
+
 function extractApiError(payload: unknown): string | null {
   if (!payload) return null;
   if (typeof payload === 'string') return payload;
@@ -138,19 +156,19 @@ export function fetchSiteContent(lang: Language): Promise<SiteResponse> {
 }
 
 export function fetchObjectives(lang: Language): Promise<ApiListItem[]> {
-  return apiRequest<ApiListItem[]>('/objectives/', lang);
+  return apiListRequest<ApiListItem>('/objectives/', lang);
 }
 
 export function fetchValues(lang: Language): Promise<ApiListItem[]> {
-  return apiRequest<ApiListItem[]>('/values/', lang);
+  return apiListRequest<ApiListItem>('/values/', lang);
 }
 
 export function fetchPrinciples(lang: Language): Promise<ApiListItem[]> {
-  return apiRequest<ApiListItem[]>('/principles/', lang);
+  return apiListRequest<ApiListItem>('/principles/', lang);
 }
 
 export function fetchFields(lang: Language): Promise<ApiTrainingField[]> {
-  return apiRequest<ApiTrainingField[]>('/fields/', lang);
+  return apiListRequest<ApiTrainingField>('/fields/', lang);
 }
 
 export function fetchFieldDetail(slug: string, lang: Language): Promise<ApiTrainingField> {
@@ -165,7 +183,7 @@ export function fetchPrograms(
   if (filters?.upcoming) params.set('upcoming', 'true');
   if (filters?.field) params.set('field', filters.field);
   const qs = params.toString();
-  return apiRequest<ApiProgram[]>(`/programs/${qs ? `?${qs}` : ''}`, lang);
+  return apiListRequest<ApiProgram>(`/programs/${qs ? `?${qs}` : ''}`, lang);
 }
 
 export function submitContact(payload: ContactPayload, lang: Language): Promise<unknown> {
